@@ -45,8 +45,15 @@ struct DetailUpdateStatus: View {
                 }
             }
         } else if let command = appState.lastInstallCommand, appState.lastInstallBundleID == bundleID {
+            // VENDOR-INSTALLER BRANCH: a vendor staging renders its own
+            // wording + the post-install watch; a pkg staging keeps the
+            // established staged-pkg wording (unchanged UX).
+            let isVendorStaging = appState.lastInstallOutcome?.vendorFlow?.staging != nil
+                && appState.lastInstallOutcome?.abortedStep == nil
             VStack(alignment: .leading, spacing: 6) {
-                Text("This update is a .pkg installer — run this command yourself:")
+                Text(isVendorStaging
+                     ? "This update ships a vendor installer — run this command yourself:"
+                     : "This update is a .pkg installer — run this command yourself:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(command)
@@ -60,11 +67,26 @@ struct DetailUpdateStatus: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button("Type in Terminal…") {
-                        appState.typeStagedCommandInTerminal(command)
+                    if isVendorStaging {
+                        Button(appState.vendorWatchInFlight ? "Watching…" : "Watch for the install…") {
+                            Task { await appState.requestVendorWatch() }
+                        }
+                        .font(.caption)
+                        .disabled(appState.vendorWatchInFlight)
+                        .help("Polls the expected install directory until the new bundle appears, then refreshes the list (read-only; nothing installs)")
+                    } else {
+                        Button("Type in Terminal…") {
+                            appState.typeStagedCommandInTerminal(command)
+                        }
+                        .font(.caption)
+                        .help("Opt-in: types the same command into your terminal (you attend any password prompt)")
                     }
-                    .font(.caption)
-                    .help("Opt-in: types the same command into your terminal (you attend any password prompt)")
+                }
+                if isVendorStaging, let status = appState.vendorWatchStatus {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
         } else if appState.lastInstallErrorBundleID == bundleID, let refusal = appState.lastInstallError {

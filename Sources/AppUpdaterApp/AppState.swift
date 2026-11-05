@@ -123,6 +123,13 @@ final class AppState: ObservableObject {
     /// Serialization guard: one adopt decision at a time.
     @Published private(set) var adoptInFlightBundleID: String?
 
+    /// VENDOR-INSTALLER BRANCH watch surface (glue-wiring completion,
+    /// 2026-11-04): honest status of the poll watch the detail card starts
+    /// after the owner runs a staged vendor installer (`open "<installer>"`).
+    /// nil = idle; text = the watch's current/terminal report, verbatim.
+    @Published private(set) var vendorWatchStatus: String?
+    @Published private(set) var vendorWatchInFlight = false
+
     /// Master switch for the LOCAL summary notification (settings pane
     /// toggle; default ON). The distributed fire event is NOT gated on this
     /// — it is the unconditional scriptability surface and fires after every
@@ -1042,6 +1049,35 @@ final class AppState: ObservableObject {
         let loaded = await caskIndexStore.ensureLoaded()
         guard loaded, await caskIndexStore.isLoaded else { return nil }
         return .store(caskIndexStore)
+    }
+
+    /// VENDOR-INSTALLER BRANCH (GAP #13 wiring): polls the staged flow's
+    /// watch target until the expected bundle appears (or the watch reports
+    /// honestly), then refreshes the installed list on appearance. Purely
+    /// OBSERVATIONAL: the watch is a read-only filesystem probe and the
+    /// refresh is the scan-only inventory path — it NEVER triggers checks,
+    /// installs or schedule changes (the LOCKED decision-13 discipline for
+    /// anything filesystem-driven).
+    func requestVendorWatch() async {
+        guard !vendorWatchInFlight else { return }
+        guard let staging = lastInstallOutcome?.vendorFlow?.staging else { return }
+        vendorWatchInFlight = true
+        defer { vendorWatchInFlight = false }
+        vendorWatchStatus = "Watching \(staging.expectedInstallDirectory) for "
+            + "\(staging.expectedAppBundleName)…"
+        let report = await PostInstallRescan.watch(
+            target: staging.watch, pollInterval: 2, timeout: 600)
+        switch report.outcome {
+        case .appeared(let path, _):
+            await refreshInventoryOnly()
+            vendorWatchStatus = "New bundle appeared at \(path) — the installed list was refreshed."
+        case .timedOut:
+            vendorWatchStatus = "Watch timed out after 10 minutes without "
+                + "\(staging.expectedAppBundleName) appearing — the vendor installer may write "
+                + "elsewhere; run a check later. Nothing was guessed."
+        case .probeFailed(let reason):
+            vendorWatchStatus = "Watch probe failed: \(reason)"
+        }
     }
 
     /// Menu "View Details": open the window with this row preselected.

@@ -441,12 +441,18 @@ struct CliMain {
                     candidateFilter = nil
                     candidateFilterNote =
                         "no final artifact to filter — the apply aborted at \(aborted.rawValue)"
-                } else if outcome.stagedCommand != nil {
+                } else if outcome.plan.kind == .pkg {
                     candidateFilter = nil
                     candidateFilterNote =
                         "pkg staging: the bundle-shape candidate filters do not apply to a .pkg "
                             + "artifact — judge the staged pkg with `pkgutil --check-signature` "
                             + "before the owner-run installer command"
+                } else if outcome.vendorFlow != nil {
+                    candidateFilter = nil
+                    candidateFilterNote =
+                        "vendor-installer staging: no swap happened, so there is no deployed "
+                            + "bundle to filter — the classification receipt rides vendorFlow "
+                            + "(filter report + watch target included)"
                 } else {
                     candidateFilter = CandidateFilter.filter(
                         candidateURL: URL(fileURLWithPath: plan.app.path))
@@ -461,18 +467,31 @@ struct CliMain {
                     applied: outcome.abortedStep == nil,
                     outcome: outcome,
                     candidateFilter: candidateFilter,
-                    candidateFilterNote: candidateFilterNote), outFile)
+                    candidateFilterNote: candidateFilterNote,
+                    vendorFlow: outcome.vendorFlow), outFile)
 
-                // STAGED-PKG v1: a green pkg staging ends with the owner-run
-                // command — print it where a human reads (stderr; stdout stays
-                // pure JSON for piping) with the honest boundaries spelled out.
+                // STAGED-PKG v1 + VENDOR-INSTALLER BRANCH: a green staging ends
+                // with the owner-run command — print it where a human reads
+                // (stderr; stdout stays pure JSON for piping) with the honest
+                // boundaries spelled out.
                 if let command = outcome.stagedCommand, outcome.abortedStep == nil {
-                    errLine(
-                        "\nstaged pkg ready — AppUpdater never runs installer(8). Run this yourself:\n"
-                            + "  \(command)\n"
-                            + "The verified pkg stays on disk until you delete it. "
-                            + "Review `pkgutil --check-signature` on that path first if you want.\n"
-                    )
+                    if outcome.plan.kind == .pkg {
+                        errLine(
+                            "\nstaged pkg ready — AppUpdater never runs installer(8). Run this yourself:\n"
+                                + "  \(command)\n"
+                                + "The verified pkg stays on disk until you delete it. "
+                                + "Review `pkgutil --check-signature` on that path first if you want.\n"
+                        )
+                    } else if let staging = outcome.vendorFlow?.staging {
+                        errLine(
+                            "\nvendor installer staged — AppUpdater never launches it. Run this yourself:\n"
+                                + "  \(command)\n"
+                                + "The installer's own UI and password prompts stay with you. After it "
+                                + "finishes, re-check the app (or use the app's watch) — expected install "
+                                + "directory: \(staging.expectedInstallDirectory) (an expectation, not a "
+                                + "guarantee — the watch reports what it actually sees).\n"
+                        )
+                    }
                 }
 
                 // Exit policy: a failed relaunch is auxiliary — the swap itself

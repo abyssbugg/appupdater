@@ -149,8 +149,21 @@ public struct InstallOutcome: Codable, Hashable, Sendable {
     /// every dmg/zip apply and for any aborted run. The command is NEVER
     /// executed by AppUpdater; the owner runs it (and deletes the staged pkg).
     public var stagedCommand: String?
+    // AMENDMENT RECORD: coordinator-owned frozen type, additive amendment
+    // 2026-11-04 (vendor-installer branch, GAP #13 wiring), decode-tolerant
+    // for older JSON (optional field, synthesized decodeIfPresent — every
+    // previously written report still decodes).
+    /// VENDOR-INSTALLER BRANCH: the full flow outcome when a downloaded
+    /// dmg/zip artifact's extracted bundle classified as a vendor installer
+    /// (installer-bundle NAME or InstallBuilder marker per the deep filter).
+    /// The chain diverts BEFORE the swap (replacing the app with the
+    /// installer would be a hijack) and stages the OWNER-RUN `open` command
+    /// (in ``stagedCommand``) + the post-install watch target. nil for every
+    /// other outcome shape (green swap, pkg staging, abort). Nothing is ever
+    /// executed by AppUpdater.
+    public var vendorFlow: VendorFlowOutcome?
 
-    public init(plan: InstallPlan, receipts: [StepReceipt], abortedStep: InstallStep?, finalInstalledShortVersion: String?, backup: BackupReceipt?, retentionNote: String? = nil, stagedCommand: String? = nil) {
+    public init(plan: InstallPlan, receipts: [StepReceipt], abortedStep: InstallStep?, finalInstalledShortVersion: String?, backup: BackupReceipt?, retentionNote: String? = nil, stagedCommand: String? = nil, vendorFlow: VendorFlowOutcome? = nil) {
         self.plan = plan
         self.receipts = receipts
         self.abortedStep = abortedStep
@@ -158,6 +171,7 @@ public struct InstallOutcome: Codable, Hashable, Sendable {
         self.backup = backup
         self.retentionNote = retentionNote
         self.stagedCommand = stagedCommand
+        self.vendorFlow = vendorFlow
     }
 }
 

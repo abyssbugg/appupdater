@@ -992,4 +992,73 @@ extension InstallCoordinatorTests {
         #expect(legacy.receipts.count == outcome.receipts.count)
         #expect(legacy.receipts.map(\.step) == outcome.receipts.map(\.step))
     }
+
+    // MARK: - VENDOR-INSTALLER BRANCH (GAP #13 wiring, 2026-11-04)
+
+    /// A dmg whose extracted bundle is an installer-classified artifact
+    /// ("Setup.app" — a documented installer-bundle NAME) NEVER swaps: the
+    /// chain diverts to the staged OWNER-RUN `open` flow (stagedCommand +
+    /// vendorFlow with the watch target), and the victim stays untouched.
+    /// This is the live hazard the vendor flow exists to close: without the
+    /// branch the installer bundle would reach swapBundles and REPLACE the
+    /// app with the installer (the swap-time identity probe would then abort
+    /// AFTER the damage).
+    @Test func installerClassifiedDmgStagesOwnerRunFlowWithoutSwap() async throws {
+        let originalPlist = try makeVictim()
+        let installer = try ApplyFixture.makeApp(
+            in: root.appendingPathComponent("installer-src", isDirectory: true),
+            name: "Setup",  // "setup.app" is in the documented installer-bundle names
+            bundleID: "com.vendor.setup",  // NOT the victim's bundle id
+            shortVersion: "2.0", bundleVersion: "20")
+        let dmgURL = root.appendingPathComponent("setup-2.0.dmg")
+        let mount = try ApplyFixture.makeDmg(
+            containing: installer,
+            srcFolder: root.appendingPathComponent("dmg-src", isDirectory: true),
+            at: dmgURL)
+        guard mount.status == 0 else {
+            Issue.record("hdiutil create failed: \(mount.stderr)")
+            return
+        }
+        try serve(dmgURL)
+
+        let seams = Seams(openerCalls: LockedBox<[URL]>([]), disposed: LockedBox<[URL]>([]))
+        let plan = try planOf(artifact: dmgURL, claim: "2.0")
+        let outcome = await coordinator(seams).run(
+            plan, stagingRoot: stagingRoot, backupsRoot: backupsRoot)
+
+        // The chain diverted BEFORE the swap: green vendor staging.
+        #expect(outcome.abortedStep == nil)
+        #expect(outcome.vendorFlow?.classification == .staged)
+        #expect(outcome.receipts.last?.step == .stageOwnerCommand)
+        #expect(outcome.receipts.last?.succeeded == true)
+        #expect(!outcome.receipts.contains { $0.step == .swapBundles })
+        #expect(!outcome.receipts.contains { $0.step == .relaunch })
+        #expect(!outcome.receipts.contains { $0.step == .postScan })
+        // The backup had already run when the branch fired (the chain order
+        // is download → verify → backup → quit → deploy → [vendor branch]);
+        // its receipt is REAL and the receipt note says so.
+        #expect(outcome.backup != nil)
+        #expect(outcome.receipts.last?.detail.contains("backed up and quit") == true)
+        // The owner-run command is the shell-quoted open of the STAGED
+        // installer path (kind-suffixed staged file name + extracted dir).
+        #expect(outcome.stagedCommand?.hasPrefix("open \"") == true)
+        #expect(outcome.stagedCommand?.hasSuffix("Setup.app\"") == true)
+        // The watch target names the victim's directory + bundle id — the
+        // staging → watch handoff needs no re-derivation.
+        #expect(outcome.vendorFlow?.staging?.watch.expectedBundleIdentifier == victimBundleID)
+        #expect(outcome.vendorFlow?.staging?.watch.expectedDirectory
+            == victimPath.deletingLastPathComponent().path)
+        #expect(outcome.vendorFlow?.staging?.watch.expectedAppBundleName == "Victim.app")
+        // The victim was NOT touched: plist bytes unchanged, no old-copy
+        // disposition ran, no relaunch request fired.
+        #expect(try ApplyFixture.plistBytes(of: victimPath) == originalPlist)
+        #expect(seams.disposed.with { $0 }.isEmpty)
+        #expect(seams.openerCalls.with { $0 }.isEmpty)
+        // No lingering mounts; the workspace was cleaned (same discipline as
+        // the dmg happy path).
+        let info = ApplyFixture.run("/usr/bin/hdiutil", ["info"])
+        try #require(info.status == 0, "hdiutil info failed: \(info.stderr)")
+        #expect(info.stdout.contains(".dmgmount-") == false)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: stagingRoot.path))?.isEmpty ?? true)
+    }
 }

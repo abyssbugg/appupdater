@@ -162,7 +162,14 @@ public struct InstallCoordinator: Sendable {
         var retentionNote: String?
         /// STAGED-PKG v1: the real owner-run command after a green pkg staging
         /// (nil for dmg/zip applies and aborted runs). See the pkg branch below.
+        /// VENDOR-INSTALLER BRANCH (2026-11-04): also set for a green vendor
+        /// staging — the OWNER-RUN `open "<installer>"` command. Never executed.
         var stagedCommand: String?
+        /// VENDOR-INSTALLER BRANCH (GAP #13 wiring): the full flow outcome
+        /// (classification + filter receipt + watch target) when a dmg/zip
+        /// artifact classified as a vendor installer and the chain diverted
+        /// before the swap. nil for every other outcome shape.
+        var vendorFlow: VendorFlowOutcome?
         let fm = FileManager.default
 
         let workspace = stagingRoot.appendingPathComponent(
@@ -200,7 +207,8 @@ public struct InstallCoordinator: Sendable {
             InstallOutcome(
                 plan: plan, receipts: receipts, abortedStep: abortedStep,
                 finalInstalledShortVersion: finalInstalledVersion, backup: backupReceipt,
-                retentionNote: retentionNote, stagedCommand: stagedCommand)
+                retentionNote: retentionNote, stagedCommand: stagedCommand,
+                vendorFlow: vendorFlow)
         }
 
         // MARK: .download — stream + hash-while-writing + SourceHash gate
@@ -320,6 +328,39 @@ public struct InstallCoordinator: Sendable {
         } catch {
             abort(.deployArtifact, startedAt: Date(), error: error)
             return done()
+        }
+
+        // MARK: VENDOR-INSTALLER BRANCH (GAP #13 wiring, 2026-11-04) — the
+        // staged-command mirror of the pkg branch above. When the extracted
+        // bundle the deploy step staged is a VENDOR INSTALLER (the deep
+        // filter's documented installer-bundle NAME check or InstallBuilder
+        // marker check rejected it — see VendorInstallerFlow.installer-
+        // Classification), swapping it into the app's path would REPLACE the
+        // app with the installer. The chain diverts here: the OWNER-RUN
+        // `open "<installer>"` command is staged (stagedCommand), the full
+        // flow outcome (filter receipt + watch target) rides
+        // `InstallOutcome.vendorFlow`, and NOTHING swaps, relaunches or
+        // post-scans. Nothing is ever executed by AppUpdater. Any OTHER
+        // classification (notAnInstallerCandidate / unproven / invalidInput)
+        // changes nothing — the chain proceeds exactly as before.
+        do {
+            let vendorOutcome = VendorInstallerFlow.stageOwnerRunInstall(
+                plan: plan, stagedInstallerURL: deployed.stagedAppURL)
+            if vendorOutcome.classification == .staged, let staging = vendorOutcome.staging {
+                let startedAt = Date()
+                stagedCommand = staging.launchCommand
+                vendorFlow = vendorOutcome
+                receipt(.stageOwnerCommand, startedAt: startedAt, succeeded: true,
+                        detail: "installer-classified artifact staged for OWNER-RUN launch: "
+                            + staging.launchCommand
+                            + "  (NOTHING executes — the vendor installer's own UI and password "
+                            + "prompts stay with the owner. Expected install directory: "
+                            + staging.expectedInstallDirectory + " — an expectation, not a "
+                            + "guarantee; the watch target in vendorFlow reports what is actually "
+                            + "seen. The chain had already backed up and quit the app — those "
+                            + "receipts above are real, and re-opening the app restores it.)")
+                return done()
+            }
         }
 
         // MARK: .swapBundles — JMSU semantics + coordinator's old-copy policy

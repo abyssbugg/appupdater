@@ -328,6 +328,12 @@ struct InstallApplyReport: Codable {
     /// Data-only: the filter never overrides the security floor.
     var candidateFilter: CandidateFilterReport?
     var candidateFilterNote: String?
+    /// VENDOR-INSTALLER BRANCH (GAP #13 wiring, 2026-11-04): the full flow
+    /// outcome when the artifact classified as a vendor installer and the
+    /// chain diverted to the staged owner-run `open` flow (stagedCommand
+    /// carries the command; the watch target rides inside). nil for every
+    /// other outcome shape.
+    var vendorFlow: VendorFlowOutcome?
 }
 
 /// The `install --adopt` report: flat MASAdoptDecision values per app.
