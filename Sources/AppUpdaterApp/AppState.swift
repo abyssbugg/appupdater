@@ -130,6 +130,15 @@ final class AppState: ObservableObject {
     @Published private(set) var vendorWatchStatus: String?
     @Published private(set) var vendorWatchInFlight = false
 
+    /// RULE-PACK surface (glue-wiring completion, 2026-11-04): the verified
+    /// packs (oldest import first), an honest failure line for the sheet
+    /// (store corruption / verification refusal / persistence failure), and
+    /// the last import receipt. A refusal or a failed persistence applied
+    /// ZERO rules — the note says which.
+    @Published private(set) var rulePacks: [StoredRulePack] = []
+    @Published private(set) var rulePacksError: String?
+    @Published private(set) var rulePackImportNote: String?
+
     /// Master switch for the LOCAL summary notification (settings pane
     /// toggle; default ON). The distributed fire event is NOT gated on this
     /// — it is the unconditional scriptability surface and fires after every
@@ -207,6 +216,10 @@ final class AppState: ObservableObject {
 
     /// Builds the engine's per-app manual-source seam from the shared store.
     private let manualSourceResolver: ManualSourceResolverService
+    /// RULE-PACK STORE (GAP #24 wiring): verified EdDSA rule packs (cask
+    /// alias additions + under-manual cask pins). Fed to BOTH consumers via
+    /// their locked layers at init; the sheet manages it.
+    private let rulePackStore: RulePackStore
 
     let proxySession = ProxySessionController()  // glue-wiring: engines' sources adopt this proxied session (see ProxySession.swift)
 
@@ -332,7 +345,22 @@ final class AppState: ObservableObject {
         self.scanLocationStore = ScanLocationStore(directory: support)
         self.caskIndexStore = CaskIndexStore(directory: support, session: proxySession.session)
         self.manualSourceStore = ManualSourceStore(directory: support)
-        self.manualSourceResolver = ManualSourceResolverService(store: manualSourceStore)
+        // RULE-PACK WIRING (GAP #24, glue-wiring completion 2026-11-04): the
+        // verified pack store feeds BOTH consumers through their locked
+        // layers — the cask-alias fallback (built-ins first, pack additions
+        // after) and the under-manual cask-pin layer. The closures re-read
+        // per call (the store's serial lock keeps them consistent); a
+        // corrupt store reads as EMPTY at the consumers while the Rule
+        // Packs sheet surfaces the error verbatim (the honest-degradation
+        // pattern ManualSourceResolver documents for its own store).
+        let rulePackStore = RulePackStore(directory: support)
+        self.rulePackStore = rulePackStore
+        CaskAliasPackLayer.shared.set { [store = rulePackStore] in
+            (try? store.mergedAliases()) ?? [:]
+        }
+        self.manualSourceResolver = ManualSourceResolverService(
+            store: manualSourceStore,
+            packPins: { [store = rulePackStore] in (try? store.packPins()) ?? [] })
 
         // The router exists before ANY closure (and before `list`) is
         // created, so closures never capture a partially-built AppState.
@@ -1077,6 +1105,67 @@ final class AppState: ObservableObject {
                 + "elsewhere; run a check later. Nothing was guessed."
         case .probeFailed(let reason):
             vendorWatchStatus = "Watch probe failed: \(reason)"
+        }
+    }
+
+    // MARK: Rule packs (GAP #24 wiring)
+
+    /// Reloads the pack list from the store. A store that cannot be read
+    /// surfaces its clean-text error — never a fake-empty list.
+    func reloadRulePacks() {
+        do {
+            rulePacks = try rulePackStore.packs()
+            rulePacksError = nil
+        } catch {
+            rulePacks = []
+            rulePacksError = "\(error)"
+        }
+    }
+
+    /// Verifies + imports one rule-pack file. Trust anchor: the SAME EdDSA
+    /// public key embedded in THIS app bundle (Info.plist SUPublicEDKey) —
+    /// one trust domain per the engine's contract. A verification refusal or
+    /// a failed persistence applies ZERO rules; both surface verbatim.
+    func importRulePack(at url: URL) async {
+        rulePackImportNote = nil
+        guard let keyBase64 = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
+              let key = RulePackPublicKey(base64Encoded: keyBase64) else {
+            rulePacksError = "this app bundle carries no usable SUPublicEDKey — rule packs "
+                + "cannot be verified (the trust anchor is the app's own embedded key)"
+            return
+        }
+        switch SignedRulePackLoader.load(fileAt: url, verifyingWith: key) {
+        case .failure(let refusal):
+            rulePacksError = "rule pack refused — ZERO rules applied: \(refusal)"
+        case .success(let pack):
+            do {
+                try rulePackStore.apply(pack, importedAt: Date())
+                reloadRulePacks()
+                rulePackImportNote = "Verified + imported from \((url.lastPathComponent)): "
+                    + "\(pack.caskAliases.count) alias(es), \(pack.caskTokenPins.count) pin(s)"
+                    + (pack.unconsumedPayloadKeys.isEmpty
+                        ? ""
+                        : "; unconsumed payload keys (signature-covered, not acted on): "
+                            + pack.unconsumedPayloadKeys.joined(separator: ", "))
+                rulePacksError = nil
+            } catch {
+                // Verified but not persisted: the consumers never see a
+                // failed store, so zero rules are live.
+                rulePacksError = "the pack VERIFIED but persistence failed — ZERO rules "
+                    + "applied: \(error)"
+            }
+        }
+    }
+
+    /// Removes one imported pack (idempotent; the store contract).
+    func removeRulePack(sourceFile: String) {
+        rulePackImportNote = nil
+        do {
+            try rulePackStore.remove(sourceFile: sourceFile)
+            reloadRulePacks()
+            rulePacksError = nil
+        } catch {
+            rulePacksError = "\(error)"
         }
     }
 

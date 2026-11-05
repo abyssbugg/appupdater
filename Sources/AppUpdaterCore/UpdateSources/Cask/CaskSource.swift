@@ -90,7 +90,7 @@ public struct CaskSource: UpdateSource, Sendable {
         // TOKEN EXISTS but has nothing usable for this app, and an alias must
         // not second-guess a validation verdict.
         guard case .notFound = primary else { return nil }
-        guard let aliased = CaskAliases.table[token], aliased != token else {
+        guard let aliased = CaskAliases.alias(for: token), aliased != token else {
             return nil // not in the table → no retry, honest nil stands
         }
         Self.log.notice(

@@ -11,7 +11,9 @@ import AppUpdaterCore
 extension CliMain {
     /// Handles the glue modes; true = handled (the caller returns).
     static func dispatchGlueMode(
-        mode: String, securityPath: String?, appSupport: URL, outFile: String?
+        mode: String, securityPath: String?,
+        packPath: String?, keyBase64: String?, apply: Bool,
+        appSupport: URL, outFile: String?
     ) async throws -> Bool {
         switch mode {
         case "security":
@@ -28,6 +30,11 @@ extension CliMain {
             return true
         case "proxy":
             try await runProxyShow(outFile: outFile)
+            return true
+        case "rules-pack":
+            try await runRulesPack(
+                file: packPath, keyBase64: keyBase64, apply: apply,
+                appSupport: appSupport, outFile: outFile)
             return true
         default:
             return false
@@ -222,6 +229,73 @@ extension CliMain {
         } catch {
             errLine("warning: \(error) — the session keeps the system configuration\n")
             return .shared
+        }
+    }
+
+    /// `rules-pack <file> --key <base64> [--apply]`: verify a rule-pack
+    /// file's EdDSA signature against the caller-supplied public key (the
+    /// SAME key embedded in the app — one trust domain, no default), report
+    /// the verified rules, and with --apply persist the VERIFIED pack into
+    /// rule_packs.json. Engine contract honored verbatim: a refused pack
+    /// contributes ZERO rules (no partial application, exit 3); AppUpdater
+    /// never FETCHES packs — distribution is the publisher's channel.
+    static func runRulesPack(
+        file: String?, keyBase64: String?, apply: Bool,
+        appSupport: URL, outFile: String?
+    ) async throws {
+        guard let file, !file.isEmpty else {
+            printUsage("rules-pack requires a pack file: appupdater-cli rules-pack /path/to/pack.json --key <base64>")
+        }
+        guard let keyBase64, !keyBase64.isEmpty,
+              let key = RulePackPublicKey(base64Encoded: keyBase64) else {
+            printUsage("--key must be the base64 EdDSA public key the pack is signed with "
+                + "(the SAME key embedded in the app — its Info.plist SUPublicEDKey); "
+                + "the CLI accepts no default key")
+        }
+        var notes: [String] = [
+            "verification is loader-side only — the pack was NOT fetched by AppUpdater; "
+                + "distribution is the publisher's channel",
+        ]
+        let loaded = SignedRulePackLoader.load(
+            fileAt: URL(fileURLWithPath: file), verifyingWith: key)
+        switch loaded {
+        case .failure(let refusal):
+            try emit(
+                RulesPackReport(
+                    mode: "rules-pack", sourceFile: file, verified: false,
+                    applied: false, caskAliases: nil, caskTokenPins: nil,
+                    unconsumedPayloadKeys: nil, refusal: refusal.description, notes: notes),
+                outFile)
+            errLine("rule pack REFUSED: \(refusal)\n")
+            exit(3)
+        case .success(let pack):
+            var applied = false
+            var refusal: String?
+            if apply {
+                do {
+                    let store = RulePackStore(directory: appSupport)
+                    try store.apply(pack, importedAt: Date())
+                    applied = true
+                    notes.append("verified pack persisted to \(appSupport.appendingPathComponent("rule_packs.json").path)")
+                } catch {
+                    refusal = "\(error)"
+                    notes.append("the pack VERIFIED but the persistence failed — zero rules "
+                        + "were applied (the alias/pin consumers never see a failed store)")
+                }
+            } else {
+                notes.append("verify-only — pass --apply to persist the verified pack")
+            }
+            try emit(
+                RulesPackReport(
+                    mode: "rules-pack", sourceFile: pack.sourceFile, verified: true,
+                    applied: applied, caskAliases: pack.caskAliases,
+                    caskTokenPins: pack.caskTokenPins.map {
+                        RulePackPinWire(bundleID: $0.bundleID, token: $0.token)
+                    },
+                    unconsumedPayloadKeys: pack.unconsumedPayloadKeys,
+                    refusal: refusal, notes: notes),
+                outFile)
+            if refusal != nil { exit(3) }
         }
     }
 
@@ -481,3 +555,28 @@ struct BrewIndexReport: Codable {
     var lastError: String?
 }
 
+
+/// `rules-pack` report (GAP #24 wiring): the verification verdict + the
+/// verified rules verbatim. `verified=false` carries the loader's refusal
+/// description verbatim; `applied=true` only after a clean store write.
+struct RulesPackReport: Codable {
+    var mode: String
+    var sourceFile: String
+    var verified: Bool
+    var applied: Bool
+    var caskAliases: [String: String]?
+    var caskTokenPins: [RulePackPinWire]?
+    /// Signature-covered payload keys this schema version did not act on
+    /// (forward-compatibility, never silently dropped).
+    var unconsumedPayloadKeys: [String]?
+    /// nil = no refusal. A refusal means ZERO rules were applied.
+    var refusal: String?
+    var notes: [String]
+}
+
+/// Flat wire shape for one rule-pack cask pin (RulePackCaskPin is Codable;
+/// the flat struct keeps the report's key naming stable and sorted-keys-friendly).
+struct RulePackPinWire: Codable, Hashable {
+    var bundleID: String
+    var token: String
+}

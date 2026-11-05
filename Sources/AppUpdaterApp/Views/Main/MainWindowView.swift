@@ -253,12 +253,14 @@ struct MainWindowView: View {
             BrewPinsSheet(onClose: { sheet = nil })
         case .proxy:
             ProxySettingsSheet(onClose: { sheet = nil })
+        case .rulePacks:
+            RulePacksSheet(onClose: { sheet = nil })
         }
     }
 }
 
 enum SettingsSheet: String, CaseIterable, Identifiable {
-    case schedule, locations, manual, brew, proxy
+    case schedule, locations, manual, brew, proxy, rulePacks
 
     var id: String { rawValue }
 
@@ -269,6 +271,7 @@ enum SettingsSheet: String, CaseIterable, Identifiable {
         case .manual: return "Manual Sources…"
         case .brew: return "Homebrew Pins & Doctor…"
         case .proxy: return "Proxy…"
+        case .rulePacks: return "Rule Packs…"
         }
     }
 }

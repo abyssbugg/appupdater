@@ -57,8 +57,18 @@ public final class ManualSourceResolverService: Sendable {
     /// are visible to the next check's read, never mid-file).
     public let store: ManualSourceStore
 
-    public init(store: ManualSourceStore) {
+    /// RULE-PACK PIN LAYER (GAP #24 wiring, glue-wiring completion
+    /// 2026-11-04): the verified rule-pack pins a coordinator wires from its
+    /// ``RulePackStore``. Default EMPTY (zero behavior change until wired).
+    /// PRECEDENCE (lock 11's manual-over-builtin spirit): the OWNER's manual
+    /// pin wins over a pack pin — a pack is publisher-attested, never
+    /// owner-authored — so ``source(for:)`` consults this layer ONLY when no
+    /// manual pin matches.
+    public let packPins: @Sendable () -> [RulePackCaskPin]
+
+    public init(store: ManualSourceStore, packPins: @escaping @Sendable () -> [RulePackCaskPin] = { [] }) {
         self.store = store
+        self.packPins = packPins
     }
 
     /// The ONE source to consult exclusively for `app`, or nil when the app
@@ -84,6 +94,16 @@ public final class ManualSourceResolverService: Sendable {
             return nil
         }
         guard let pin = pins.first(where: { $0.bundleID == app.bundleIdentifier }) else {
+            // No OWNER attestation → consult the rule-pack pin layer (a pack
+            // pin is publisher-attested and never outranks a manual pin;
+            // arriving here means no manual pin matched). Same miss contract
+            // as a manual pin: an honest nil, built-ins still excluded.
+            if let packPin = packPins().first(where: { $0.bundleID == app.bundleIdentifier }),
+               !packPin.token.isEmpty {
+                return ManualCaskSource(
+                    token: packPin.token, session: session,
+                    detailNote: "rule pack cask pin '\(packPin.token)'")
+            }
             return nil // no attestation for this app → built-ins run as before
         }
         switch pin.kind {
@@ -137,12 +157,17 @@ public struct ManualCaskSource: UpdateSource, Sendable {
     /// The attested cask token, exactly as validated and stored.
     private let token: String
     private let session: URLSession
+    /// The provenance line stamped on the claim. Default keeps the manual
+    /// pin's exact wording; the rule-pack layer passes its own so a report
+    /// never claims OWNER authorship for a PUBLISHER-attested pin.
+    private let detailNote: String
 
     /// Injectable session throughout (hermetic tests stub URLs through
     /// URLProtocol; production passes the shared session at integration).
-    public init(token: String, session: URLSession) {
+    public init(token: String, session: URLSession, detailNote: String? = nil) {
         self.token = token
         self.session = session
+        self.detailNote = detailNote ?? "manual cask pin '\(token)'"
     }
 
     public func fetchUpdateInfo(for app: InstalledApp) async throws -> UpdateInfo? {
@@ -151,7 +176,7 @@ public struct ManualCaskSource: UpdateSource, Sendable {
         case .info(let info):
             var claim = info
             let prefix = claim.sourceDetail.map { $0 + "; " } ?? ""
-            claim.sourceDetail = prefix + "manual cask pin '\(token)'"
+            claim.sourceDetail = prefix + detailNote
             return claim
         case .notFound, .noResult:
             return nil // honest miss — the pin stands, it just answers nothing today

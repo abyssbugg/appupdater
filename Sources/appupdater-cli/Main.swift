@@ -64,6 +64,15 @@ import AppUpdaterCore
 //       CLI has no settings-mutation precedent — edit proxy_settings.json via
 //       the app's Proxy sheet.
 //
+//   rules-pack: verify a rule-pack FILE's EdDSA signature against --key (the
+//         SAME public key embedded in the app — SUPublicEDKey; one trust
+//         domain, no default key). Verifies + reports the rules; --apply
+//         persists the VERIFIED pack into rule_packs.json (the cask-alias
+//         fallback layer + the under-manual cask-pin layer consult it).
+//         A signature/shape refusal exits 3 and persists NOTHING (a refused
+//         pack contributes zero rules). AppUpdater never fetches packs —
+//         distribution is the publisher's channel, verification is ours.
+//
 // Output: JSON on stdout (or a file via --out). Exit codes: 0 ok, 2 usage error,
 // 3 honest-refusal (not wired / plan rejected), 1 failure.
 
@@ -77,6 +86,7 @@ USAGE:
   appupdater-cli brew-doctor    [--out FILE]
   appupdater-cli brew-index     [--out FILE]
   appupdater-cli proxy show     [--out FILE]
+  appupdater-cli rules-pack <file> --key <base64> [--apply] [--out FILE]
 
 scan   : enumerate installed apps (no network). Default roots are
          /Applications plus your custom scan locations (unless --dir given).
@@ -139,6 +149,8 @@ struct CliMain {
         var adoptRequested = false
         var forceRequested = false
         var securityPath: String?
+        var packPath: String?
+        var keyBase64: String?
     }
 
     /// The full argument grammar: positional modes, glue modes (with their
@@ -173,6 +185,21 @@ struct CliMain {
                 }
                 index += 1
                 args.securityPath = arguments[index]
+            case "rules-pack":
+                if positionalModeCount > 0 {
+                    errLine("error: mode specified twice\n")
+                    exit(2)
+                }
+                args.mode = "rules-pack"
+                positionalModeCount += 1
+                // The pack file is a POSITIONAL value (grammar:
+                // `rules-pack <file> [--key <base64>] [--apply]`) — it must
+                // not look like a flag.
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") else {
+                    printUsage("rules-pack requires a pack file: appupdater-cli rules-pack /path/to/pack.json --key <base64>")
+                }
+                index += 1
+                args.packPath = arguments[index]
             case "brew-pins", "brew-doctor", "brew-index":
                 if positionalModeCount > 0 {
                     errLine("error: mode specified twice\n")
@@ -216,6 +243,10 @@ struct CliMain {
                 args.adoptRequested = true
             case "--force":
                 args.forceRequested = true
+            case "--key":
+                guard index + 1 < arguments.count else { printUsage("missing value for --key") }
+                index += 1
+                args.keyBase64 = arguments[index]
             case "-h", "--help":
                 print(usage)
                 exit(0)
@@ -237,6 +268,13 @@ struct CliMain {
         if args.adoptRequested, args.relaunchRequested {
             printUsage("--relaunch has no meaning with --adopt (AppUpdater never installs or relaunches on the adopt path)")
         }
+        if args.keyBase64 != nil, args.mode != "rules-pack" {
+            printUsage("--key applies to rules-pack only (it is the pack signature's EdDSA public key)")
+        }
+        if args.mode == "rules-pack", args.keyBase64 == nil {
+            printUsage("rules-pack requires --key <base64>: the SAME public key embedded in the app "
+                + "(its Info.plist SUPublicEDKey) — one trust domain; the CLI accepts no default key")
+        }
         return args
     }
 
@@ -251,6 +289,8 @@ struct CliMain {
         let adoptRequested = parsed.adoptRequested
         let forceRequested = parsed.forceRequested
         let securityPath = parsed.securityPath
+        let packPath = parsed.packPath
+        let keyBase64 = parsed.keyBase64
 
         let appSupport = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/AppUpdater", isDirectory: true)
@@ -284,6 +324,7 @@ struct CliMain {
             // roster is built (they need no scan, no session, no stores).
             if try await dispatchGlueMode(
                 mode: mode, securityPath: securityPath,
+                packPath: packPath, keyBase64: keyBase64, apply: applyRequested,
                 appSupport: appSupport, outFile: outFile)
             {
                 return
@@ -347,7 +388,19 @@ struct CliMain {
             sources.append(MASSource(session: cliSession))
             sources.append(GithubSource(directory: appSupport, session: cliSession))
             sources.append(ElectronSource())
-            let manualService = ManualSourceResolverService(store: ManualSourceStore(directory: appSupport))
+            // RULE-PACK WIRING (GAP #24, glue-wiring completion 2026-11-04):
+            // the verified pack store feeds BOTH consumers — the cask-alias
+            // fallback layer (built-ins first, pack additions after) and the
+            // under-manual cask-pin layer. A corrupt store reads as EMPTY at
+            // the consumers (the honest-degradation pattern the resolver
+            // documents; `rules-pack` surfaces store errors explicitly).
+            let packStore = RulePackStore(directory: appSupport)
+            CaskAliasPackLayer.shared.set { [store = packStore] in
+                (try? store.mergedAliases()) ?? [:]
+            }
+            let manualService = ManualSourceResolverService(
+                store: ManualSourceStore(directory: appSupport),
+                packPins: { [store = packStore] in (try? store.packPins()) ?? [] })
             let engine = UpdateCheckEngine(
                 sources: sources,
                 manualSource: manualService.engineResolver(

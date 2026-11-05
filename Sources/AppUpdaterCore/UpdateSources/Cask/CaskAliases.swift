@@ -54,8 +54,54 @@
 // the derivation and double the cost of every successful lookup.
 
 import Foundation
+import os
+
+/// Locked holder for the rule-pack alias layer (Swift 6: a mutable global
+/// needs its own synchronization — the same serial-lock discipline as the
+/// stores). Sendable by construction: the unfair lock owns the provider.
+public final class CaskAliasPackLayer: Sendable {
+
+    /// The process-wide layer every consumer reads.
+    public static let shared = CaskAliasPackLayer()
+
+    private let state: OSAllocatedUnfairLock<@Sendable () -> [String: String]>
+
+    init() {
+        state = OSAllocatedUnfairLock(initialState: { [:] })
+    }
+
+    /// Wires the layer (the coordinator calls this once at startup with its
+    /// verified ``RulePackStore``'s merged aliases).
+    public func set(_ provider: @escaping @Sendable () -> [String: String]) {
+        state.withLock { $0 = provider }
+    }
+
+    /// The currently wired alias map (empty until wired).
+    public func aliases() -> [String: String] {
+        state.withLock { $0() }
+    }
+}
 
 public enum CaskAliases {
+
+    /// RULE-PACK LAYER (GAP #24 wiring, glue-wiring completion 2026-11-04):
+    /// the alias map a coordinator wires from its verified ``RulePackStore``
+    /// (EdDSA-verified packs only — a refused pack contributes zero rules).
+    /// Default is EMPTY (zero behavior change until wired). Lookup order in
+    /// ``alias(for:)``: the built-in ``table`` FIRST (owner-verified live),
+    /// then this layer — a publisher pack can ADD aliases the built-ins lack
+    /// but never overrides one (a pack is publisher-attested, never
+    /// owner-authored).
+    public static var packLayer: CaskAliasPackLayer { CaskAliasPackLayer.shared }
+
+    /// The single lookup every consumer uses: built-in table first, then the
+    /// wired rule-pack layer. A token is never aliased to itself (the
+    /// loader refuses self-aliases; the built-in table carries none).
+    public static func alias(for token: String) -> String? {
+        if let builtin = table[token] { return builtin }
+        return packLayer.aliases()[token]
+    }
+
     /// Derived token (miss) → verified cask token (retry once after 404).
     /// Every entry below was live-verified on 2026-10-26 in the lane's
     /// worktree session: derived token 404'd, target returned 200 with a
