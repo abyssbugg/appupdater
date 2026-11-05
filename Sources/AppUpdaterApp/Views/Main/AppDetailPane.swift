@@ -46,6 +46,7 @@ private struct AppDetailContent: View {
                     }
                     if row.app.isMacAppStore {
                         storeNotice
+                        AdoptSection(row: row)
                     }
                     noteField
                 }
@@ -369,5 +370,67 @@ private struct AppDetailContent: View {
             Spacer(minLength: 0)
         }
         .font(.callout)
+    }
+}
+
+// MARK: - MAS→Homebrew adoption (Store rows)
+
+/// The adopt surface for a Mac App Store row (LOCKED decision 4's staged
+/// lane, app side — glue-wiring completion 2026-11-04). The gate decision is
+/// DATA: a refusal renders verbatim; an eligible decision renders its
+/// warning receipts + the OWNER-RUN `brew install --cask --adopt <token>`
+/// command, which ``AppState/requestAdopt(bundleID:)`` copied to the
+/// clipboard. AppUpdater never executes brew — the button says so.
+private struct AdoptSection: View {
+    let row: AppRow
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Task { await appState.requestAdopt(bundleID: row.app.bundleIdentifier) }
+            } label: {
+                Label(
+                    appState.adoptInFlightBundleID == row.app.bundleIdentifier
+                        ? "Deciding…" : "Adopt as Homebrew cask…",
+                    systemImage: "shippingbox")
+            }
+            .disabled(appState.adoptInFlightBundleID != nil)
+            .accessibilityLabel("Adopt as Homebrew cask")
+            .help(
+                "Decides whether this App Store install can be adopted by a Homebrew cask. "
+                    + "AppUpdater stages the brew command — you run it.")
+
+            if appState.lastAdoptDecisionBundleID == row.app.bundleIdentifier {
+                if let flowError = appState.lastAdoptError {
+                    Text(flowError)
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
+                if let decision = appState.lastAdoptDecision {
+                    if let reason = decision.refusalReason {
+                        Text("Adoption refused: \(reason)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    } else if let command = decision.stagedCommand {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(decision.warnings, id: \.self) { warning in
+                                Text(warning)
+                                    .font(.callout)
+                                    .foregroundStyle(.orange)
+                            }
+                            Text(command)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                            Text("Copied to the clipboard — run it in Terminal. AppUpdater never executes brew.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

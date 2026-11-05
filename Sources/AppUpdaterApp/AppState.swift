@@ -105,6 +105,24 @@ final class AppState: ObservableObject {
     @Published private(set) var lastInstallError: String?
     @Published private(set) var lastInstallErrorBundleID: String?
 
+    /// MAS→Homebrew adoption surface (glue-wiring completion, 2026-11-04):
+    /// the last adopt GATE DECISION for a Store row, verbatim (refusal
+    /// reason + code, or warnings + the OWNER-RUN `brew install --cask
+    /// --adopt` command — AppUpdater never executes brew). Scoped to its
+    /// row via ``lastAdoptDecisionBundleID``; the detail card renders it.
+    @Published private(set) var lastAdoptDecision: MASAdoptDecision?
+    @Published private(set) var lastAdoptDecisionBundleID: String?
+
+    /// Honest failure of the adopt flow ITSELF (before any gate decision —
+    /// e.g. the cask catalog could not be loaded). nil = no flow failure.
+    /// A gate REFUSAL is a decision value, not an error, and lands in
+    /// ``lastAdoptDecision`` instead.
+    @Published private(set) var lastAdoptError: String?
+
+    /// The row an adopt decision is currently running for (nil = idle).
+    /// Serialization guard: one adopt decision at a time.
+    @Published private(set) var adoptInFlightBundleID: String?
+
     /// Master switch for the LOCAL summary notification (settings pane
     /// toggle; default ON). The distributed fire event is NOT gated on this
     /// — it is the unconditional scriptability surface and fires after every
@@ -978,6 +996,52 @@ final class AppState: ObservableObject {
             lastInstallErrorBundleID = bundleID
             actionError = lastInstallError
         }
+    }
+
+    /// MAS→Homebrew adoption for a Store row (glue-wiring completion):
+    /// runs the engine's adopt gate and publishes the verbatim decision.
+    /// An eligible decision's OWNER-RUN command rides the SAME pasteboard +
+    /// display surface as the staged-PKG command (``lastInstallCommand``).
+    /// AppUpdater never executes brew; force is not offered from a click.
+    func requestAdopt(bundleID: String) async {
+        guard adoptInFlightBundleID == nil else { return }
+        guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else {
+            return
+        }
+        adoptInFlightBundleID = bundleID
+        defer { adoptInFlightBundleID = nil }
+        // A fresh attempt clears the previous decision/error for this row —
+        // the card shows the CURRENT truth, never a stale receipt.
+        lastAdoptDecision = nil
+        lastAdoptDecisionBundleID = bundleID
+        lastAdoptError = nil
+
+        guard let resolver = await adoptResolverAfterEnsuringCatalog() else {
+            let storeError = await caskIndexStore.lastError
+            lastAdoptError = "cask catalog unavailable — the adoption gate refuses to judge "
+                + "\(row.app.name) without it" + (storeError.map { " (\($0))" } ?? "")
+            return
+        }
+        let decision = await adoptDecision(for: row, resolver: resolver)
+        lastAdoptDecision = decision
+        if let command = decision.stagedCommand {
+            lastInstallCommand = command
+            lastInstallBundleID = bundleID
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(command, forType: .string)
+        }
+    }
+
+    /// Builds the adopt resolver AFTER satisfying the engine's LOAD CONTRACT
+    /// (`ensureLoaded()` BEFORE resolution — an unloaded store would report a
+    /// false ".none → no-cask" refusal with a certainty it does not have).
+    /// A catalog that cannot load is a FLOW failure (published to
+    /// ``lastAdoptError``), never a fabricated gate refusal. `nil` = failed.
+    private func adoptResolverAfterEnsuringCatalog() async -> MASAdoptCaskResolver? {
+        let loaded = await caskIndexStore.ensureLoaded()
+        guard loaded, await caskIndexStore.isLoaded else { return nil }
+        return .store(caskIndexStore)
     }
 
     /// Menu "View Details": open the window with this row preselected.
