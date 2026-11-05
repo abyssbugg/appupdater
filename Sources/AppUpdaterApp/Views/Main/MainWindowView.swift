@@ -255,12 +255,14 @@ struct MainWindowView: View {
             ProxySettingsSheet(onClose: { sheet = nil })
         case .rulePacks:
             RulePacksSheet(onClose: { sheet = nil })
+        case .helperStatus:
+            HelperStatusSheet(onClose: { sheet = nil })
         }
     }
 }
 
 enum SettingsSheet: String, CaseIterable, Identifiable {
-    case schedule, locations, manual, brew, proxy, rulePacks
+    case schedule, locations, manual, brew, proxy, rulePacks, helperStatus
 
     var id: String { rawValue }
 
@@ -272,6 +274,7 @@ enum SettingsSheet: String, CaseIterable, Identifiable {
         case .brew: return "Homebrew Pins & Doctor…"
         case .proxy: return "Proxy…"
         case .rulePacks: return "Rule Packs…"
+        case .helperStatus: return "Privileged Helper Status…"
         }
     }
 }

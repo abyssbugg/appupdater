@@ -207,7 +207,9 @@ final class AppState: ObservableObject {
     /// alias-free artifact matching. `ensureLoaded` runs exactly once per
     /// check pass (the store's contract); an unusable index degrades to the
     /// proven per-token pipeline.
-    private let caskIndexStore: CaskIndexStore
+    /// internal so AppState+NotificationsSupport-style extensions in
+    /// other files can build the source roster (file-length lint split).
+    let caskIndexStore: CaskIndexStore
 
     /// Manual per-app source pins (gap #2): the owner's attestations. The
     /// sheet MUTATES this store; the resolver service READS it — one shared
@@ -218,8 +220,9 @@ final class AppState: ObservableObject {
     private let manualSourceResolver: ManualSourceResolverService
     /// RULE-PACK STORE (GAP #24 wiring): verified EdDSA rule packs (cask
     /// alias additions + under-manual cask pins). Fed to BOTH consumers via
-    /// their locked layers at init; the sheet manages it.
-    private let rulePackStore: RulePackStore
+    /// their locked layers at init; the sheet manages it. internal so the
+    /// glue-support extension (other file) can read it.
+    let rulePackStore: RulePackStore
 
     let proxySession = ProxySessionController()  // glue-wiring: engines' sources adopt this proxied session (see ProxySession.swift)
 
@@ -568,41 +571,6 @@ final class AppState: ObservableObject {
         return roots
     }
 
-    /// Source roster for ONE check pass — the engine sorts them into the
-    /// locked precedence (cask > sparkle > mas > github; unknown last):
-    /// - **Cask**: whole-index mode (ETag-cached `cask.json`, alias-free
-    ///   artifact matching — gap #1). `ensureLoaded` runs exactly once per
-    ///   pass; when the index cannot be revalidated AND holds no usable
-    ///   records, the check degrades honestly to the proven per-token
-    ///   pipeline (`CaskSource`) — never to a guess.
-    /// - **Sparkle / MAS** as before.
-    /// - **GitHub** (gap #3): bounded harvest from the app's own
-    ///   `sparkleFeedURL` only (zero extra lookups for other apps).
-    /// - **Electron** (gap #4): unknown-lane — its claims surface only when
-    ///   no stronger source produced one, and (post-amendment) only when
-    ///   strictly newer than the installed version.
-    /// - **Manual pins** (gap #2) are wired via the engine's
-    ///   `manualSource` seam at every engine construction site: a pinned app
-    ///   consults ONLY its pin (manual-over-builtin); unpinned apps run the
-    ///   roster above untouched.
-    private func checkSources() async -> [any UpdateSource] {
-        var sources: [any UpdateSource] = []
-        let revalidated = await caskIndexStore.ensureLoaded()
-        var indexUsable = revalidated
-        if !indexUsable {
-            indexUsable = await caskIndexStore.isLoaded
-        }
-        if indexUsable {
-            sources.append(CaskIndexSource(store: caskIndexStore))
-        } else {
-            sources.append(CaskSource(session: proxySession.session))
-        }
-        sources.append(SparkleSource())
-        sources.append(MASSource(session: proxySession.session))
-        sources.append(GithubSource(directory: appSupportDirectory, session: proxySession.session))
-        sources.append(ElectronSource())
-        return sources
-    }
 
     /// FS-event monitor (gap #17). SCOPE GUARD (LOCKED, restated): an FS
     /// event may trigger an INVENTORY re-scan only — never source checks,
@@ -711,150 +679,43 @@ final class AppState: ObservableObject {
                 newlyPendingNames: newNames, candidates: candidates))
     }
 
-    /// Shapes and posts ONE local notification for this fire. The passive
-    /// branch is byte-identical to the pre-actionable summary (same title,
-    /// same body, no category, no payload) — the actionable shape EXTENDS,
-    /// never replaces.
-    ///
-    /// IDENTIFIER CHOICE (decided, 2026-10-26): a per-fire UUID. A
-    /// deterministic id (hash of the name set) was considered for System
-    /// Settings dedupe, but the app target would need a CryptoKit import to
-    /// build it and the coordinator decided UUID + documented Settings
-    /// behavior. Consequence, stated honestly: identical repeat updates
-    /// across fires are NOT collapsed by an identifier we control; macOS
-    /// applies its own coalescing we do not guarantee.
+
+
+
+
+
+    /// Shapes and posts ONE local notification for this fire (thin class-body
+    /// wrapper: the pure content building + the UN posting bulk live in
+    /// AppState+NotificationsSupport.swift for file-length lint; the
+    /// ``notificationsState`` write stays here — private(set) setters are
+    /// file-scoped). The passive branch is byte-identical to the
+    /// pre-actionable summary — the actionable shape EXTENDS, never replaces.
     private func postScheduledFireNotification(
         plan: NotificationActionPlanner.Plan
     ) async {
-        let content = UNMutableNotificationContent()
-        switch plan {
-        case .actionableSingleApp(let name, let bundleID):
-            content.title = "Update available: \(name)"
-            content.body =
-                "AppUpdater found a newer version of \(name) — nothing installs by itself."
-            content.categoryIdentifier = NotificationActionIDs.categoryPendingUpdate
-            content.userInfo = NotificationActionIDs.pendingUpdateUserInfo(
-                appName: name, bundleID: bundleID)
-        case .passiveSummary(let names):
-            // The decider never yields empty news; this guard is the
-            // planner's total-function defense — post nothing rather than a
-            // fake summary.
-            guard !names.isEmpty else { return }
-            content.title = "AppUpdater: \(names.count) app updates available"
-            content.body = summaryBody(for: names)
-        }
-        await postLocalNotification(content: content)
+        guard let content = Self.notificationContent(for: plan) else { return }
+        notificationsState = await Self.postLocal(content)
     }
 
-    /// The shared authorization + posting path for every local notification
-    /// (summary or actionable). Ask-per-fire keeps the flow boring and the
-    /// honesty surface single-purpose: every outcome lands verbatim in
-    /// ``notificationsState`` (denial is NOT success — no fake green).
-    private func postLocalNotification(content: UNMutableNotificationContent) async {
-        let center = UNUserNotificationCenter.current()
-        let granted: Bool
-        do {
-            granted = try await center.requestAuthorization(options: [.alert])
-        } catch {
-            notificationsState = "notification authorization failed — \(error)"
-            return
-        }
-        guard granted else {
-            notificationsState =
-                "macOS denied notification permission — enable it in System Settings"
-            return
-        }
-        do {
-            try await center.add(
-                UNNotificationRequest(
-                    identifier: UUID().uuidString,
-                    content: content,
-                    trigger: nil))
-            notificationsState = nil
-        } catch {
-            notificationsState = "notification posting failed — \(error)"
-        }
-    }
-
-    /// Registers the frozen actionable category and installs the response
-    /// delegate. Registration is idempotent and done ONCE at launch (before
-    /// any fire can post); the delegate is kept alive by
-    /// ``notificationDelegate`` (UNUserNotificationCenter holds it weakly).
+    /// Registers the frozen actionable category + installs the response
+    /// delegate (thin wrapper; bulk in the support extension; the delegate
+    /// reference is kept alive by ``notificationDelegate`` here).
     private func installNotificationActionSupport() {
-        UNUserNotificationCenter.current().setNotificationCategories([
-            UNNotificationCategory(
-                identifier: NotificationActionIDs.categoryPendingUpdate,
-                actions: [
-                    UNNotificationAction(
-                        identifier: NotificationActionIDs.actionOpen,
-                        title: "Open AppUpdater",
-                        options: [.foreground]),
-                    UNNotificationAction(
-                        identifier: NotificationActionIDs.actionStageInstall,
-                        title: "Update",
-                        options: []),
-                ],
-                intentIdentifiers: [],
-                options: []),
-        ])
-        let delegate = NotificationResponseDelegate { [weak self] outcome in
-            self?.handleNotificationAction(outcome)
-        }
+        Self.registerNotificationCategories()
+        let delegate = makeNotificationActionDelegate()
         notificationDelegate = delegate
         UNUserNotificationCenter.current().delegate = delegate
     }
 
-    /// Executes a notification response's outcome on the MainActor. Every
-    /// branch routes through the EXISTING consent boundary — nothing here
-    /// downloads, installs, or executes anything:
-    /// - `.openMainWindow` → ``openMainWindowFromNotification``.
-    /// - `.stageInstall` → ``requestInstall`` ONLY when the app is still in
-    ///   the current rows; a vanished row is surfaced through
-    ///   ``actionError`` (never a silent no-op, never a fabricated success).
-    /// - `.ignored` → executes nothing (unknown/dismissed responses).
-    private func handleNotificationAction(
+    /// Executes a notification response's outcome (thin wrapper; routing
+    /// bulk in the support extension; the ``actionError`` write stays here).
+    /// internal: the support extension's delegate closure calls it.
+    func handleNotificationAction(
         _ outcome: NotificationActionRouter.Outcome
     ) {
-        switch outcome {
-        case .openMainWindow:
-            openMainWindowFromNotification()
-        case .stageInstall(let bundleID, let appName):
-            if list.rows.contains(where: { $0.app.bundleIdentifier == bundleID }) {
-                Task { await requestInstall(bundleID: bundleID) }
-            } else {
-                actionError =
-                    "Update for \(appName): it is no longer in the current list — run a check and update it from the window."
-            }
-        case .ignored:
-            break
+        if let refusal = routeNotificationAction(outcome) {
+            actionError = refusal
         }
-    }
-
-    /// The notification actions' window opening. ``mainWindowOpener`` (the
-    /// SwiftUI seam) wins when wired; otherwise the AppKit fallback brings
-    /// the EXISTING main window forward (the scene presents it at launch —
-    /// the normal case). Honest limitation: neither path can recreate a
-    /// window the user closed, because `openWindow(id:)` lives in view
-    /// context only — see ``mainWindowOpener``'s doc.
-    func openMainWindowFromNotification() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let opener = mainWindowOpener {
-            opener()
-            return
-        }
-        if let window = NSApp.windows.first(where: { $0.title == "AppUpdater" }) {
-            window.makeKeyAndOrderFront(nil)
-        }
-    }
-
-    /// The summary body: up to ~5 names, then an honest "…" (the title
-    /// already carries the exact count, so the ellipsis hides nothing the
-    /// user cannot read in the window list — the count is stated, the rest
-    /// is the stable sorted order).
-    private func summaryBody(for names: [String]) -> String {
-        let displayLimit = 5
-        let shown = names.prefix(displayLimit).joined(separator: ", ")
-        return names.count > displayLimit ? shown + ", …" : shown
     }
 
     /// Settings-pane writer for ``notificationsEnabled`` (the view binds a
@@ -1038,6 +899,7 @@ final class AppState: ObservableObject {
     /// An eligible decision's OWNER-RUN command rides the SAME pasteboard +
     /// display surface as the staged-PKG command (``lastInstallCommand``).
     /// AppUpdater never executes brew; force is not offered from a click.
+    /// (Thin wrapper; the flow bulk lives in AppState+GlueSupport.swift.)
     func requestAdopt(bundleID: String) async {
         guard adoptInFlightBundleID == nil else { return }
         guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else {
@@ -1050,42 +912,23 @@ final class AppState: ObservableObject {
         lastAdoptDecision = nil
         lastAdoptDecisionBundleID = bundleID
         lastAdoptError = nil
-
-        guard let resolver = await adoptResolverAfterEnsuringCatalog() else {
-            let storeError = await caskIndexStore.lastError
-            lastAdoptError = "cask catalog unavailable — the adoption gate refuses to judge "
-                + "\(row.app.name) without it" + (storeError.map { " (\($0))" } ?? "")
-            return
-        }
-        let decision = await adoptDecision(for: row, resolver: resolver)
-        lastAdoptDecision = decision
-        if let command = decision.stagedCommand {
-            lastInstallCommand = command
-            lastInstallBundleID = bundleID
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(command, forType: .string)
+        switch await performAdoptFlow(row: row) {
+        case .catalogFailure(let text):
+            lastAdoptError = text
+        case .decision(let decision):
+            lastAdoptDecision = decision
+            if let command = decision.stagedCommand {
+                lastInstallCommand = command
+                lastInstallBundleID = bundleID
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(command, forType: .string)
+            }
         }
     }
 
-    /// Builds the adopt resolver AFTER satisfying the engine's LOAD CONTRACT
-    /// (`ensureLoaded()` BEFORE resolution — an unloaded store would report a
-    /// false ".none → no-cask" refusal with a certainty it does not have).
-    /// A catalog that cannot load is a FLOW failure (published to
-    /// ``lastAdoptError``), never a fabricated gate refusal. `nil` = failed.
-    private func adoptResolverAfterEnsuringCatalog() async -> MASAdoptCaskResolver? {
-        let loaded = await caskIndexStore.ensureLoaded()
-        guard loaded, await caskIndexStore.isLoaded else { return nil }
-        return .store(caskIndexStore)
-    }
-
-    /// VENDOR-INSTALLER BRANCH (GAP #13 wiring): polls the staged flow's
-    /// watch target until the expected bundle appears (or the watch reports
-    /// honestly), then refreshes the installed list on appearance. Purely
-    /// OBSERVATIONAL: the watch is a read-only filesystem probe and the
-    /// refresh is the scan-only inventory path — it NEVER triggers checks,
-    /// installs or schedule changes (the LOCKED decision-13 discipline for
-    /// anything filesystem-driven).
+    /// VENDOR-INSTALLER BRANCH watch (thin wrapper; the poll bulk lives in
+    /// AppState+GlueSupport.swift — observational only, LOCKED decision 13).
     func requestVendorWatch() async {
         guard !vendorWatchInFlight else { return }
         guard let staging = lastInstallOutcome?.vendorFlow?.staging else { return }
@@ -1093,28 +936,16 @@ final class AppState: ObservableObject {
         defer { vendorWatchInFlight = false }
         vendorWatchStatus = "Watching \(staging.expectedInstallDirectory) for "
             + "\(staging.expectedAppBundleName)…"
-        let report = await PostInstallRescan.watch(
-            target: staging.watch, pollInterval: 2, timeout: 600)
-        switch report.outcome {
-        case .appeared(let path, _):
-            await refreshInventoryOnly()
-            vendorWatchStatus = "New bundle appeared at \(path) — the installed list was refreshed."
-        case .timedOut:
-            vendorWatchStatus = "Watch timed out after 10 minutes without "
-                + "\(staging.expectedAppBundleName) appearing — the vendor installer may write "
-                + "elsewhere; run a check later. Nothing was guessed."
-        case .probeFailed(let reason):
-            vendorWatchStatus = "Watch probe failed: \(reason)"
-        }
+        vendorWatchStatus = await runVendorWatchPoll(target: staging.watch, label: staging.expectedAppBundleName)
     }
 
-    // MARK: Rule packs (GAP #24 wiring)
-
-    /// Reloads the pack list from the store. A store that cannot be read
-    /// surfaces its clean-text error — never a fake-empty list.
+    /// Rule-pack surface (thin wrappers; bulk in AppState+GlueSupport.swift).
+    /// A store that cannot be read surfaces its clean-text error — never a
+    /// fake-empty list; a refused pack or a failed persistence applies ZERO
+    /// rules and says so verbatim.
     func reloadRulePacks() {
         do {
-            rulePacks = try rulePackStore.packs()
+            rulePacks = try readRulePacks()
             rulePacksError = nil
         } catch {
             rulePacks = []
@@ -1122,46 +953,22 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Verifies + imports one rule-pack file. Trust anchor: the SAME EdDSA
-    /// public key embedded in THIS app bundle (Info.plist SUPublicEDKey) —
-    /// one trust domain per the engine's contract. A verification refusal or
-    /// a failed persistence applies ZERO rules; both surface verbatim.
     func importRulePack(at url: URL) async {
         rulePackImportNote = nil
-        guard let keyBase64 = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
-              let key = RulePackPublicKey(base64Encoded: keyBase64) else {
-            rulePacksError = "this app bundle carries no usable SUPublicEDKey — rule packs "
-                + "cannot be verified (the trust anchor is the app's own embedded key)"
-            return
-        }
-        switch SignedRulePackLoader.load(fileAt: url, verifyingWith: key) {
-        case .failure(let refusal):
-            rulePacksError = "rule pack refused — ZERO rules applied: \(refusal)"
-        case .success(let pack):
-            do {
-                try rulePackStore.apply(pack, importedAt: Date())
-                reloadRulePacks()
-                rulePackImportNote = "Verified + imported from \((url.lastPathComponent)): "
-                    + "\(pack.caskAliases.count) alias(es), \(pack.caskTokenPins.count) pin(s)"
-                    + (pack.unconsumedPayloadKeys.isEmpty
-                        ? ""
-                        : "; unconsumed payload keys (signature-covered, not acted on): "
-                            + pack.unconsumedPayloadKeys.joined(separator: ", "))
-                rulePacksError = nil
-            } catch {
-                // Verified but not persisted: the consumers never see a
-                // failed store, so zero rules are live.
-                rulePacksError = "the pack VERIFIED but persistence failed — ZERO rules "
-                    + "applied: \(error)"
-            }
+        switch await importRulePackChecked(at: url) {
+        case .imported(let note):
+            reloadRulePacks()
+            rulePackImportNote = note
+            rulePacksError = nil
+        case .failed(let text):
+            rulePacksError = text
         }
     }
 
-    /// Removes one imported pack (idempotent; the store contract).
     func removeRulePack(sourceFile: String) {
         rulePackImportNote = nil
         do {
-            try rulePackStore.remove(sourceFile: sourceFile)
+            try removeRulePackChecked(sourceFile: sourceFile)
             reloadRulePacks()
             rulePacksError = nil
         } catch {

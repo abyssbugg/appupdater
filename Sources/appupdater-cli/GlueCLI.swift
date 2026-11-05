@@ -36,6 +36,9 @@ extension CliMain {
                 file: packPath, keyBase64: keyBase64, apply: apply,
                 appSupport: appSupport, outFile: outFile)
             return true
+        case "helper-status":
+            try await runHelperStatus(appSupport: appSupport, outFile: outFile)
+            return true
         default:
             return false
         }
@@ -297,6 +300,37 @@ extension CliMain {
                 outFile)
             if refusal != nil { exit(3) }
         }
+    }
+
+    /// `helper-status`: the privileged helper's ACTIVATION-GATE state,
+    /// honestly. The gate (HelperActivationGate) is evaluated with the two
+    /// persisted consent switches read from disk and FAIL-CLOSED signature
+    /// facts carrying an explicit "no probe shipped" note — the module ships
+    /// no live probe and no registrar BY DESIGN (docs/threat-model/
+    /// PRIVILEGED-HELPER-REVIEW.md §6: built dormant; the codesign-backed
+    /// probe and SMAppService registrar are post-enrollment wiring). Nothing
+    /// here probes, registers, or launches anything. Exit 0 always — this is
+    /// a status report, not an attempted action.
+    static func runHelperStatus(appSupport: URL, outFile: String?) async throws {
+        let settings: HelperActivationSettings
+        do {
+            settings = try await HelperActivationSettingsStore(directory: appSupport).load()
+        } catch {
+            // The store's own contract decodes failures to defaults; this
+            // catch is a defensive honest note, not a reachable path.
+            errLine("note: activation settings load reported \(error) — continuing with defaults\n")
+            settings = HelperActivationSettings()
+        }
+        let dormantFacts = HelperSignatureFacts(
+            certificateKind: .unrecognized,
+            probeNote: HelperStatusReport.noProbeNote)
+        let decision = HelperActivationGate.decide(
+            HelperActivationGateInput(
+                appSignatureFacts: dormantFacts,
+                helperSignatureFacts: dormantFacts,
+                settings: settings),
+            decidedAt: Date())
+        try emit(HelperStatusReport(decision: decision), outFile)
     }
 
     /// The one place stderr bytes come from: argument and refusal messages
@@ -579,4 +613,56 @@ struct RulesPackReport: Codable {
 struct RulePackPinWire: Codable, Hashable {
     var bundleID: String
     var token: String
+}
+
+/// `helper-status` report: the gate's verdict + refusal (if any), the two
+/// persisted consent switches verbatim, the dormancy note, and the exact
+/// activation checklist. Read-only end to end.
+struct HelperStatusReport: Codable {
+    /// The honest fact carried by BOTH signature-facts fields until the
+    /// post-enrollment probe ships: nothing was probed, so nothing is claimed.
+    static let noProbeNote =
+        "no signature probe is shipped (dormant by design per threat-model §6) — "
+            + "no signature was probed, so no certificate class is claimed"
+
+    var mode: String
+    var verdict: String
+    var refusalReason: String?
+    var refusalDetail: String?
+    var helperConsented: Bool
+    var ownerActivated: Bool
+    var dormancyNote: String
+    var activationChecklist: [String]
+    var decisionAt: Date
+
+    init(decision: HelperActivationDecision) {
+        mode = "helper-status"
+        let receipt: HelperActivationReceipt
+        switch decision {
+        case .allowed(let r):
+            verdict = "allowed"
+            refusalReason = nil
+            refusalDetail = nil
+            receipt = r
+        case .refused(let r):
+            verdict = "refused"
+            refusalReason = r.refusal?.reason.rawValue
+            refusalDetail = r.refusal?.detail
+            receipt = r
+        }
+        helperConsented = receipt.settings.helperConsented
+        ownerActivated = receipt.settings.ownerActivated
+        dormancyNote = HelperActivationReceipt.dormancyNote
+        decisionAt = receipt.decidedAt
+        activationChecklist = [
+            "1. Apple Developer Program enrollment (developer.apple.com — paid; produces the "
+                + "Developer ID Application + Installer certificates)",
+            "2. Sign BOTH the app and the helper with Developer ID (the fail-closed gate refuses "
+                + "development-class identities such as 'Spike0 Signing', by design)",
+            "3. Flip the two consent switches (helper surface + owner activation) — the explicit, "
+                + "deliberate owner activation step §6 requires",
+            "4. Wire the live codesign probe + SMAppService registrar (post-enrollment work, "
+                + "deliberately not shipped while dormant)",
+        ]
+    }
 }

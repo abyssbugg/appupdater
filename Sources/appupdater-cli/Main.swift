@@ -64,6 +64,11 @@ import AppUpdaterCore
 //       CLI has no settings-mutation precedent — edit proxy_settings.json via
 //       the app's Proxy sheet.
 //
+//   helper-status: the privileged helper's fail-closed activation-gate state
+//         (consent switches + gate verdict + the exact activation checklist).
+//         Read-only: the helper module ships NO probe and NO registrar while
+//         dormant (threat-model §6); nothing here registers or launches.
+//
 //   rules-pack: verify a rule-pack FILE's EdDSA signature against --key (the
 //         SAME public key embedded in the app — SUPublicEDKey; one trust
 //         domain, no default key). Verifies + reports the rules; --apply
@@ -87,6 +92,7 @@ USAGE:
   appupdater-cli brew-index     [--out FILE]
   appupdater-cli proxy show     [--out FILE]
   appupdater-cli rules-pack <file> --key <base64> [--apply] [--out FILE]
+  appupdater-cli helper-status  [--out FILE]
 
 scan   : enumerate installed apps (no network). Default roots are
          /Applications plus your custom scan locations (unless --dir given).
@@ -200,7 +206,7 @@ struct CliMain {
                 }
                 index += 1
                 args.packPath = arguments[index]
-            case "brew-pins", "brew-doctor", "brew-index":
+            case "helper-status", "brew-pins", "brew-doctor", "brew-index":
                 if positionalModeCount > 0 {
                     errLine("error: mode specified twice\n")
                     exit(2)
