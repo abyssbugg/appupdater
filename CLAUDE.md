@@ -187,6 +187,19 @@ are about to do, never work you have already done, and never as a way to get pas
 a finding. Declarations are budgeted per session and every one is recorded with
 its reason.
 
+## Verity settings
+
+Change these only when the user asks. Each command prints what it changed.
+
+- When Verity reviews: `verity config moments turn,commit,push`. Give any of the
+  three, or `none`. With no list, it prints the current setting.
+- Formal verification at push: `verity config formal push`, or `verity config formal off`.
+- Project rules, written by Verity from this repository's history and docs:
+  `verity standard generate`. It works only for a project with no Standard on the
+  service. It writes `.verity/repo-profile.json` and sends nothing without consent.
+  Show the user that file. Run the command again with `--yes` only after they agree.
+- The rules themselves: edit `.verity/standard.yaml`, then run `verity standard push`.
+
 <!-- verity-memory:preserve -->
 <!-- Add binding, hand-curated guidance here; it survives Verity regeneration. -->
 <!-- /verity-memory:preserve -->
