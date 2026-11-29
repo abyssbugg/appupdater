@@ -74,7 +74,13 @@ public struct CaskDocumentClient: Sendable {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // HTTPS floor across REDIRECTS (LOCKED decision 6; review MF-3
+            // 2026-11-29): this client IS the live manual-pin fetch path
+            // (ManualCaskSource → lookup) and shares CaskSource's pipeline —
+            // it must share its redirect floor too. The downloader's delegate
+            // refuses non-https hops; a downgrading 3xx lands as the final
+            // response in the honest noResult branch below.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return .noResult // network failure → honest nil
         }
@@ -102,10 +108,20 @@ public struct CaskDocumentClient: Sendable {
             return .noResult // artifact mismatch: the cask is for a different app
         }
 
+        // ONE normalization for every cask claim: marketing version compared,
+        // build suffix carried separately (CaskSource.swift / CaskIndexSource
+        // use the identical split — one shared function, never re-implemented).
+        // Before the 2026-11-29 audit fix (F1) this client fed the RAW cask
+        // version into newestShortVersion, so manual-pin claims carrying a
+        // `,build` suffix or a channel label inside a version component were
+        // unparseable and surfaced as false "update"s.
+        let (marketingVersion, buildSuffix) = CaskVersion.split(version)
+
         return .info(UpdateInfo(
             source: .cask,
-            newestShortVersion: version,
+            newestShortVersion: marketingVersion,
             newestBundleVersion: nil,
+            newestBuild: buildSuffix,
             downloadURL: Self.downloadURL(from: record.url),
             sha256Hex: record.sha256?.hex?.trimmingCharacters(in: .whitespacesAndNewlines),
             minimumSystemVersion: nil,

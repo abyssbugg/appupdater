@@ -344,7 +344,10 @@ public struct GithubSource: UpdateSource, Sendable {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4
+            // 2026-11-29): the downloader's delegate refuses non-https hops —
+            // a downgrading 3xx lands as the final response in the miss branch.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return .miss // network failure → honest miss (next candidate / nil)
         }
@@ -471,7 +474,8 @@ public struct GithubSource: UpdateSource, Sendable {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // Same HTTPS floor across redirects as the release fetch above.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return nil
         }

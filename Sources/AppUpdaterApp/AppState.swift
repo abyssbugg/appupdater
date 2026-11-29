@@ -11,9 +11,10 @@ import AppUpdaterCore
 /// Boundaries honored (LOCKED decisions, restated because they decide this
 /// file's shape):
 /// - The scheduled engine stream is the ONLY automatic check path. Which
-///   apps burn check requests is the RuleStore's `.autoCheck` rules
-///   (default OFF per app in v1); the engine consults the supplier before
-///   every fire, so rule changes apply without a stream restart.
+///   apps burn check requests is the RuleStore's rules: automatic checks
+///   are ON by default per app, and a `.noAutoCheck` rule is the explicit
+///   opt-out; the engine consults the supplier before every fire, so rule
+///   changes apply without a stream restart.
 /// - "Install Now" NEVER executes anything from the UI. It stages the exact
 ///   owner-run CLI command (pasteboard + verbatim published text). No
 ///   Process, no download, no bundle mutation from this app — applying to a

@@ -382,7 +382,10 @@ public struct ElectronSource: UpdateSource, Sendable {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4
+            // 2026-11-29): the downloader's delegate refuses non-https hops —
+            // a downgrading 3xx fails the status gate below → honest nil.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return nil // network failure → honest nil
         }

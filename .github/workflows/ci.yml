@@ -41,8 +41,8 @@ jobs:
       - name: swiftlint (correctness rules are errors)
         run: |
           brew install swiftlint
-          swiftlint --quiet || true
-          swiftlint lint --strict --quiet | grep -E "(force_cast|force_try|force_unwrapping).*(error)" && {
+          swiftlint lint --quiet
+          swiftlint lint --quiet | grep -E ": error: " && {
             echo "::error::correctness-relevant lint violations present"
             exit 1
-          } || echo "no correctness-relevant violations"
+          } || echo "no lint errors"

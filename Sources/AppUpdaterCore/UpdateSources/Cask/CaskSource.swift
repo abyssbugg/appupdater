@@ -122,7 +122,11 @@ public struct CaskSource: UpdateSource, Sendable {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4
+            // 2026-11-29): the downloader's delegate refuses non-https hops —
+            // the 3xx surfaces as the final response and lands in the honest
+            // noResult branch below.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return .noResult // network failure → honest nil
         }

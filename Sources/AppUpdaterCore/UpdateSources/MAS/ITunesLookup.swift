@@ -135,7 +135,11 @@ public struct ITunesLookupClient: Sendable {
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         // Non-2xx statuses are deliberately not translated: a 200-with-HTML error page fails
         // at decode (thrown), keeping "malformed payload" a single documented failure mode.
-        let (data, _) = try await session.data(for: request)
+        // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4 2026-11-29):
+        // the per-task delegate refuses any hop to a non-https URL — the same
+        // delegate the artifact downloader uses (one implementation, no
+        // competing session factory).
+        let (data, _) = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         return try JSONDecoder().decode(ITunesLookupResponse.self, from: data)
     }
 }

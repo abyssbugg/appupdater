@@ -78,7 +78,11 @@ public struct SparkleSource: UpdateSource {
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
 
-        let (data, response) = try await session.data(for: request)
+        // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4
+        // 2026-11-29): the downloader's delegate refuses non-https hops — a
+        // downgrading 3xx is then the final response, refused by the status
+        // gate below.
+        let (data, response) = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }

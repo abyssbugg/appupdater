@@ -213,7 +213,12 @@ public actor BrewFormulaIndexStore {
 
         let payload: (data: Data, response: URLResponse)
         do {
-            payload = try await session.data(for: request)
+            // HTTPS floor across REDIRECTS (LOCKED decision 6; review MF-4
+            // 2026-11-29): the CaskIndexStore pattern this store mirrors
+            // verbatim carries the downloader's per-task delegate — so does
+            // this fetch. A downgrading 3xx lands as the final response and
+            // fails the status gate below.
+            payload = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
         } catch {
             return failCycle(String(describing: error))
         }

@@ -110,7 +110,7 @@ open("appcast.xml", "w").write(new)
 PYEOF
 xmllint --noout appcast.xml || die "spliced appcast is not well-formed XML"
 git add appcast.xml
-git -c user.name="datamatics" -c user.email="datamatics@local" commit -q -m "release v$VERSION: appcast item (build $BUILD, EdDSA-verified)"
+git commit -q -m "release v$VERSION: appcast item (build $BUILD, EdDSA-verified)"
 git push -q origin main
 echo "RELEASED: v$VERSION — feed item committed and pushed (CircleCI gates the feed commit)"
 echo "  asset: $ASSET_URL"

@@ -338,6 +338,41 @@ import Foundation
         #expect(oracle.resolve(candidates: [info(.unknown, "1.0.0", detail: "u-fill")], installedShortVersion: "1.0") == nil)
     }
 
+    // MARK: F1 regression (2026-11-29 audit) — resolve() refuses UNPARSEABLE
+    // claims the same way isUpdateAvailable does. Before the guard, an
+    // unparseable claim fell into AppVersion's lexicographic fallback and could
+    // surface as an "update" merely because the raw string sorts greater
+    // (",build"-suffixed cask versions on the manual-pin path).
+
+    @Test func resolveRefusesUnparseableClaimEvenWhenLexicographicallyGreater() {
+        // ",build" suffix makes the whole claim unparseable; lexicographically
+        // "3.11.234,92c8" sorts GREATER than "3.11.234" — must still be nil.
+        #expect(oracle.resolve(
+            candidates: [info(.cask, "3.11.234,92c83011d1", detail: "raw-build-suffix")],
+            installedShortVersion: "3.11.234") == nil)
+        // Channel label inside a version component ("stable_02") is equally
+        // unparseable and equally refused:
+        #expect(oracle.resolve(
+            candidates: [info(.cask, "0.2026.10.21.08.25.stable_02", detail: "raw-stable")],
+            installedShortVersion: "0.2026.10.21.08.25.02") == nil)
+        // A parseable-but-lexicographically-greater shape is unaffected: "9"
+        // vs "10" parses numerically (10 > 9 → NOT an update when installed 10):
+        #expect(oracle.resolve(
+            candidates: [info(.cask, "9", detail: "numeric-parse")],
+            installedShortVersion: "10") == nil)
+    }
+
+    @Test func resolveUnparseableClaimAmongParseableOnesIsSkippedNotFatal() {
+        // The unparseable claim is skipped (never fatal, never selected); a
+        // parseable greater claim in the same group still resolves.
+        let candidates = [
+            info(.cask, "3.11.234,92c83011d1", detail: "unparseable"),
+            info(.cask, "3.12.0", detail: "parseable-greater"),
+        ]
+        let resolved = oracle.resolve(candidates: candidates, installedShortVersion: "3.11.234")
+        #expect(resolved?.sourceDetail == "parseable-greater")
+    }
+
     @Test func unknownNeverAutoSelectedOverKnown() {
         // Known group exists but claims nothing greater → nil (unknown NOT surfaced):
         let blocked = [info(.cask, "1.0", detail: "cask"), info(.unknown, "9.9", detail: "u")]

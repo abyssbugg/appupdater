@@ -58,6 +58,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>AppUpdater needs to send Apple Events so that, only after you explicitly click "type in Terminal", it can have a staged install command typed into Terminal.app or iTerm2 for you to review and run. AppUpdater never runs the command itself.</string>
 </dict>
 </plist>
 PLIST
@@ -78,5 +79,5 @@ $PB -c "Add :SUPublicEDKey string $PUBLIC_ED_KEY" "$APP/Contents/Info.plist"
 # Developer ID + notarization is the documented future slot (no distribution
 # claims until the owner enrolls: AGENTS.md LOCKED decision 9).
 codesign --force --deep --sign - "$APP/Contents/Frameworks/Sparkle.framework" >/dev/null 2>&1
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+codesign --force --sign - "$APP" >/dev/null 2>&1
 echo "Assembled: $APP"

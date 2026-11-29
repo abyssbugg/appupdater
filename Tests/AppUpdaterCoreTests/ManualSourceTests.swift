@@ -118,6 +118,25 @@ private let manualCaskJSON = """
 /// so the firefox document's artifact validates (match-by-display-name OR
 /// bundle-basename is the matching contract CaskDocumentClient enforces on
 /// its way out — replicated through it, never bypassed).
+
+/// Parameterized firefox-shaped document: same artifact validation surface as
+/// `manualCaskJSON`, any `version` string. Used by the version-normalization
+/// regression tests (F1, 2026-11-29 audit): manual pins MUST go through the
+/// same `CaskVersion.split` normalization the built-in cask paths use.
+private func manualCaskJSON(version: String) -> String {
+    """
+    {
+      "token": "firefox",
+      "name": ["Mozilla Firefox"],
+      "desc": "Web browser",
+      "homepage": "https://www.mozilla.org/firefox/",
+      "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/158.0.1/mac/en-US/Firefox%20158.0.1.dmg",
+      "version": "\(version)",
+      "sha256": "1d7aa96b51fc9110185047de18228ac87238fba5e42bba53c9d696f88878cba6",
+      "artifacts": [{"app": ["Firefox.app"], "target": "/Applications/Firefox.app"}]
+    }
+    """
+}
 private func makeFirefoxFixtureApp() -> InstalledApp {
     InstalledApp(
         bundleIdentifier: "org.mozilla.firefox",
@@ -498,6 +517,115 @@ struct ManualSourceTests {
         #expect(info.sourceDetail?.contains("manual cask pin") == true)
         #expect(info.sourceDetail?.contains("'firefox'") == true)
         #expect(ManualStubURLProtocol.recordedRequests.map { $0.url.absoluteString } == [caskURL])
+    }
+
+    // MARK: F1 regression (2026-11-29 audit) — manual-pin cask claims carry the
+    // SAME CaskVersion.split normalization the built-in cask paths use. Before
+    // the fix, CaskDocumentClient fed the RAW cask version into
+    // newestShortVersion, and an unparseable claim (",build" suffix or a
+    // channel label inside a version component) fell through
+    // VersionOracle.resolve's lexicographic fallback as a FALSE "update" for an
+    // identical release (the exact Warp/Hermes false-positive class).
+
+    @Test func resolverCaskPinBuildSuffixNormalizesMarketingVersion() async throws {
+        ManualStubURLProtocol.reset()
+        let root = try makeRoot("resolve-build-suffix")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caskURL = "https://formulae.brew.sh/api/cask/firefox.json"
+        ManualStubURLProtocol.stub(manualCaskJSON(version: "3.11.234,92c83011d1"), forURL: caskURL)
+
+        try ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true))
+            .add(caskPin: "firefox", bundleID: "org.mozilla.firefox")
+        let service = ManualSourceResolverService(
+            store: ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true)))
+
+        let source = try #require(await service.source(
+            for: makeFirefoxFixtureApp(), session: makeSession(), githubCacheDirectory: root))
+        let info = try #require(await source.fetchUpdateInfo(for: makeFirefoxFixtureApp()))
+
+        // Marketing version only is comparable against Info.plist values; the
+        // build suffix travels as newestBuild (CaskSource/CaskIndexSource parity).
+        #expect(info.newestShortVersion == "3.11.234")
+        #expect(info.newestBuild == "92c83011d1")
+    }
+
+    @Test func resolverCaskPinStableChannelLabelStripped() async throws {
+        ManualStubURLProtocol.reset()
+        let root = try makeRoot("resolve-stable-channel")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caskURL = "https://formulae.brew.sh/api/cask/firefox.json"
+        ManualStubURLProtocol.stub(manualCaskJSON(version: "0.2026.10.21.08.25.stable_02"), forURL: caskURL)
+
+        try ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true))
+            .add(caskPin: "firefox", bundleID: "org.mozilla.firefox")
+        let service = ManualSourceResolverService(
+            store: ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true)))
+
+        let source = try #require(await service.source(
+            for: makeFirefoxFixtureApp(), session: makeSession(), githubCacheDirectory: root))
+        let info = try #require(await source.fetchUpdateInfo(for: makeFirefoxFixtureApp()))
+
+        // Warp-class channel label: `stable_02` is the SAME release as the
+        // Info.plist's plain `…02` — only the label is stripped; it is NOT a
+        // build suffix (no comma), so newestBuild stays nil.
+        #expect(info.newestShortVersion == "0.2026.10.21.08.25.02")
+        #expect(info.newestBuild == nil)
+    }
+
+    @Test func seamCaskPinBuildSuffixIdenticalReleaseResolvesCurrentNotUpdate() async throws {
+        ManualStubURLProtocol.reset()
+        let root = try makeRoot("seam-build-suffix-current")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caskURL = "https://formulae.brew.sh/api/cask/firefox.json"
+        ManualStubURLProtocol.stub(manualCaskJSON(version: "3.11.234,92c83011d1"), forURL: caskURL)
+
+        try ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true))
+            .add(caskPin: "firefox", bundleID: "org.mozilla.firefox")
+        let service = ManualSourceResolverService(
+            store: ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true)))
+
+        // Installed version is the SAME release the raw claim encodes. Before
+        // the fix this resolved to "update" (lexicographic fallback); the
+        // normalized claim + the resolve-side unparseable guard keep it
+        // honestly "current".
+        let app = InstalledApp(
+            bundleIdentifier: "org.mozilla.firefox", name: "Firefox",
+            path: "/Applications/Firefox.app", shortVersion: "3.11.234")
+        let engine = UpdateCheckEngine(
+            sources: [],
+            manualSource: service.engineResolver(session: makeSession(), githubCacheDirectory: root))
+        let check = await engine.check(app: app)
+
+        #expect(check.verdict == "current")
+        #expect(check.resolved == nil)
+        #expect(check.failures.isEmpty)
+    }
+
+    @Test func seamCaskPinGenuinelyNewerBuildSuffixStillDetectsUpdate() async throws {
+        ManualStubURLProtocol.reset()
+        let root = try makeRoot("seam-build-suffix-update")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caskURL = "https://formulae.brew.sh/api/cask/firefox.json"
+        ManualStubURLProtocol.stub(manualCaskJSON(version: "3.11.300,92c83011d1"), forURL: caskURL)
+
+        try ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true))
+            .add(caskPin: "firefox", bundleID: "org.mozilla.firefox")
+        let service = ManualSourceResolverService(
+            store: ManualSourceStore(directory: root.appendingPathComponent("Store", isDirectory: true)))
+
+        // The normalization must not suppress real updates: a genuinely newer
+        // marketing version still resolves as an update, build suffix intact.
+        let app = InstalledApp(
+            bundleIdentifier: "org.mozilla.firefox", name: "Firefox",
+            path: "/Applications/Firefox.app", shortVersion: "3.11.234")
+        let engine = UpdateCheckEngine(
+            sources: [],
+            manualSource: service.engineResolver(session: makeSession(), githubCacheDirectory: root))
+        let check = await engine.check(app: app)
+
+        #expect(check.verdict == "update")
+        #expect(check.resolved?.newestShortVersion == "3.11.300")
+        #expect(check.resolved?.newestBuild == "92c83011d1")
     }
 
     @Test func resolverCaskPin404HonestNilNoManufacturedClaim() async throws {

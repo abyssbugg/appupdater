@@ -69,6 +69,13 @@ public struct VersionOracle: Sendable {
     /// tie-broken by confidence, then by input order (stable). If none is
     /// greater → nil: no update, no weaker-source substitution.
     ///
+    /// An UNPARSEABLE claim version is refused exactly like
+    /// `isUpdateAvailable` refuses one: skipped, never selected, never fatal
+    /// for the rest of the group. The lexicographic fallback in `AppVersion`
+    /// is an ordering tool, not an eligibility tool — a raw string sorting
+    /// greater (",build"-suffixed cask versions, channel-in-version labels)
+    /// must never surface as an update (tested; audit F1, 2026-11-29).
+    ///
     /// Unknown claims are only returned when the list is unknown-only, and
     /// then only when strictly greater than the installed version (amendment
     /// 2026-10-27 in the file header) — an equal/older unknown claim surfaces
@@ -106,6 +113,15 @@ public struct VersionOracle: Sendable {
 
             for candidate in group {
                 let version = AppVersion(candidate.newestShortVersion)
+                // Unparseable claims are refused exactly like
+                // `isUpdateAvailable`: a claim we cannot rank honestly is never
+                // an update. Without this guard the lexicographic fallback
+                // ranked RAW strings — a ",build"-suffixed cask claim
+                // ("3.11.234,92c8") or a channel-in-version claim
+                // ("0.2026.10.21.08.25.stable_02") sorted GREATER than the
+                // installed short version and surfaced as a false "update"
+                // (audit F1, 2026-11-29 — manual-pin path).
+                guard version.isParseable else { continue }
                 if let installed, version.compare(to: installed) != .greater {
                     continue // only strictly-greater claims are eligible
                 }
