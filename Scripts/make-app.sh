@@ -40,6 +40,17 @@ fi
 cp -R "$SPARKLE_FW_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/AppUpdater"
 
+# Icons (Scripts/make-icons.swift generates them; both must exist — an
+# iconless build would be a silent regression, not an honest one).
+APP_ICON_SRC="Resources/AppIcon.icns"
+MENU_ICON_SRC="Resources/MenuBarIcon.png"
+if [ ! -f "$APP_ICON_SRC" ] || [ ! -f "$MENU_ICON_SRC" ]; then
+    echo "error: icon assets missing — run: swift Scripts/make-icons.swift (expected $APP_ICON_SRC + $MENU_ICON_SRC)" >&2
+    exit 1
+fi
+cp "$APP_ICON_SRC" "$APP/Contents/Resources/AppIcon.icns"
+cp "$MENU_ICON_SRC" "$APP/Contents/Resources/MenuBarIcon.png"
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -49,6 +60,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>AppUpdater</string>
     <key>CFBundleIdentifier</key><string>io.appupdater.AppUpdater</string>
     <key>CFBundleExecutable</key><string>AppUpdater</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
