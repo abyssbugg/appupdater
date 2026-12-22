@@ -1,6 +1,10 @@
 # Operating Protocol (ALWAYS LOAD)
 
-This file defines **HOW** work gets done. **`AGENTS.md`** defines **WHAT** is true: project identity, non-negotiable locked decisions, the product model, the docs map, the verification gate, the gotcha ledger, and current open items. **Both files are binding — read them together before acting.** Treat locked decisions as ground truth. If a request conflicts with them, flag the conflict and wait.
+This file defines **HOW** work gets done. **`AGENTS.md`** defines **WHAT** is true: project identity, non-negotiable locked decisions, the product model, the docs map, the verification gate and the gotcha ledger snapshot. **Both files are binding — read them together before acting.** Treat locked decisions as ground truth. If a request conflicts with them, flag the conflict and wait.
+
+**Frozen files + one log.** `CLAUDE.md` and `AGENTS.md` are **read-only for every agent**; only the owner changes them. Everything done on the project — work done, decisions, new gotchas, open items, gate results — is **appended to [`AGENTS_LOG.md`](AGENTS_LOG.md)** (append-only; never edit or delete past entries). If you think one of the frozen files is wrong, write a `PROPOSAL` entry in `AGENTS_LOG.md` and tell the owner. Earlier history: `docs/archive/AGENT_LOG.md` (read-only).
+
+**Session files (agent-writable):** [`STATE.md`](STATE.md) is where we are now, [`POSSIBLE.md`](POSSIBLE.md) is what has been proven to work, [`IMPOSSIBLE.md`](IMPOSSIBLE.md) is what failed and should be rerun later. Rules in §8.
 
 ---
 
@@ -35,7 +39,7 @@ Prefer a purpose-built tool when one exists. Justify each tool you use — skip 
 
 ## 3. Understand before changing
 
-First deliverable on any unfamiliar area is **comprehension**, not a fix. Trace the path end to end. If you can't explain how it currently works, you're not ready to change it. Read the relevant gotcha-ledger entries in **`AGENTS.md`** before assuming.
+First deliverable on any unfamiliar area is **comprehension**, not a fix. Trace the path end to end. If you can't explain how it currently works, you're not ready to change it. Read the relevant gotcha-ledger entries in **`AGENTS.md`** and newer `GOTCHA` entries in **`AGENTS_LOG.md`** before assuming.
 
 ## 4. No bug-on-bug patching
 
@@ -68,7 +72,7 @@ A change is not done until verified. State how. "Should work" is not verificatio
 
 The standing gate lives in **`AGENTS.md`** under **Verification gate**. Run that exact gate. Anything unverified gets labeled unverified — never reported as done.
 
-If the gate is still `_TBD_`, discover the project's real check commands, run them, record the gate in `AGENTS.md`, then report.
+If a gate line no longer matches the project, run the real check commands, log the result in `AGENTS_LOG.md` and add a `PROPOSAL` to update the gate in `AGENTS.md` (owner applies it).
 
 ## 7. Report honestly
 
@@ -82,9 +86,34 @@ If the gate is still `_TBD_`, discover the project's real check commands, run th
 
 Apply the same honesty standard to your own reporting that the product owes its users: no fabricated evidence, no relabeled results, no invented completeness.
 
+## 8. Session files: STATE, POSSIBLE, IMPOSSIBLE
+
+**`STATE.md` — where we are now** (the only file agents rewrite in place):
+- One section per active task, **at most 40 lines each**: what is approved, what is left, decisions taken (with IDs), blockers, next step.
+- Update it at **every milestone**. When a task is finished, its summary goes to `AGENTS_LOG.md` and its section leaves `STATE.md`.
+- When a milestone is **approved**, or the context passes **~200k tokens** (or the tool is about to compact), tell the owner it is time for a new session and give the hand-over summary to paste.
+- **No forking to continue.** A new session starts from zero by reading `AGENTS.md`, `CLAUDE.md`, then `STATE.md`.
+- Image or screenshot analysis runs in a **subagent that returns only text**.
+
+**`IMPOSSIBLE.md` — failed tasks, kept to rerun** (append-only):
+- When you can't finish a task, or a check the owner gave still fails after your last try, add an entry **before you stop**.
+- Fields: **Task** (one line) · **Prompt** (owner's words verbatim, sensitive parts replaced by placeholders) · **Start** (full commit hash, uncommitted changes yes/no, tool versions) · **Context** (files, tools, setup, what you tried) · **Failed check** (the check and its output, the only output kept) · **Model** (name + version) · **Date** · **Reruns** (empty).
+- Never a secret, key, token, customer or personal data. If an entry holds any, delete that whole entry and tell the owner.
+- Don't delete entries. A rerun adds model, date and result to the **Reruns** line.
+- **Rerun on every new model:** check out each entry's Start commit in a separate worktree, use its tool versions, run the same task, prompt, context and check. If a clearer prompt or better check would change the result, try it once and record it. Show results before committing or merging anything.
+- Each revert of an agent's change on `main` is a candidate entry (`git log --since=30.days --format=%s | grep -c '^Revert "'`).
+
+**`POSSIBLE.md` — proven to work** (append-only):
+- Add an entry when a **non-trivial** task passes its check and is worth repeating, and whenever an `IMPOSSIBLE.md` entry passes on rerun (link both ways).
+- Same fields as `IMPOSSIBLE.md`, with **Passing check** instead of Failed check.
+- On a new model, rerun `POSSIBLE.md` entries too. An entry that now fails is a **regression**: record it on the entry's Reruns line and add an `IMPOSSIBLE.md` entry.
+
+Every new entry in these files also gets a one-line `WORK` or `GOTCHA` entry in `AGENTS_LOG.md` pointing to it.
+
 ## Standard workflow
 
 ```
+0. Orient                   →  read AGENTS.md, CLAUDE.md, STATE.md (+ matching IMPOSSIBLE/POSSIBLE entries)
 1. Sequential Thinking      →  decompose the problem
 2. Tool selection           →  plugins / MCPs / skills / subagents /
                                rules / commands / hooks, with justification
@@ -94,6 +123,7 @@ Apply the same honesty standard to your own reporting that the product owes its 
 6. Execute                  →  phases sequential, subagents parallel within
 7. Verify                   →  full gate from AGENTS.md; nothing assumed
 8. Report                   →  confirmed vs. suspected vs. unverified
+9. Log                      →  append to AGENTS_LOG.md; update STATE.md; failure → IMPOSSIBLE.md, proven recipe → POSSIBLE.md
 ```
 
 <!-- verity-memory:start -->

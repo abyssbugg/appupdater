@@ -21,3 +21,6 @@ DerivedData/
 # LOCAL-ONLY competitor teardowns (owner decision): never commit. Untracked 2026-10-29
 # after 4507c4a was found to have committed them to the public repo.
 docs/reverse/
+
+# Agent scratch files
+tmp_rovodev_*
