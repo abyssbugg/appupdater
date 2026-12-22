@@ -1,0 +1,13 @@
+#!/bin/sh
+# AppUpdater — local guards (versioned copy; install: cp tools/hooks/pre-commit .git/hooks/)
+# 1) Secret scan of staged changes
+gitleaks git --staged --no-banner --redact -v >/dev/null 2>&1 || {
+  echo "pre-commit: gitleaks found a possible secret in staged changes. Run: gitleaks git --staged --redact -v"; exit 1; }
+# 2) Frozen files (AGENTS.md lock 15): AGENTS.md and CLAUDE.md change only with owner approval
+if git diff --cached --name-only | grep -qx -e AGENTS.md -e CLAUDE.md; then
+  if [ "$APPUPDATER_OWNER_APPROVED" != "1" ]; then
+    echo "pre-commit: AGENTS.md / CLAUDE.md are frozen. Owner only: APPUPDATER_OWNER_APPROVED=1 git commit ..."; exit 1; fi
+fi
+# 3) Local-only teardowns: never commit docs/reverse/
+if git diff --cached --name-only | grep -q '^docs/reverse/'; then echo "pre-commit: docs/reverse/ is local-only and must never be committed"; exit 1; fi
+exit 0

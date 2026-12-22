@@ -7,8 +7,17 @@ GitHub releases, Electron metadata). It also updates itself via Sparkle 2 (EdDSA
 
 **Status:** built and in owner live-testing. Latest release: **v0.1.0** (2026-10-27,
 ad-hoc signed, NOT notarized — Gatekeeper warns on first launch). Swift 6.4 / SwiftPM,
-macOS 15.0+. Ground truth for decisions, gate and open items: [`AGENTS.md`](AGENTS.md);
-how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
+macOS 15.0+. See **Start here** below.
+
+## Start here
+
+| File | Purpose |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | WHAT is true: identity, locked decisions, docs map, gate, gotchas (frozen) |
+| [`CLAUDE.md`](CLAUDE.md) | HOW work is done: operating protocol, session files (frozen) |
+| [`AGENTS_LOG.md`](AGENTS_LOG.md) | Append-only log of everything done (from 2026-12-22) |
+| [`STATE.md`](STATE.md) | Where we are now, open items |
+| [`POSSIBLE.md`](POSSIBLE.md) / [`IMPOSSIBLE.md`](IMPOSSIBLE.md) | Proven recipes / failed tasks to rerun |
 
 ## Layout
 
@@ -19,7 +28,8 @@ how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
 | `Sources/appupdater-cli` | `scan` / `check` / `install` (dry-run default, `--apply`) / `security` / `brew-*` / `proxy`; JSON on stdout |
 | `Tests/AppUpdaterCoreTests` | Swift Testing suite (XCTest discovery is broken on this toolchain) |
 | `Scripts/make-app.sh`, `Scripts/make-release.sh` | bundle assembly + signed release pipeline |
-| `docs/` | architecture (`MACUPDATER-BREAKDOWN.md`), phase history (`BUILD-PLAN.md`), release runbook, threat model, evidence, full log (`archive/AGENT_LOG.md`) |
+| `tools/hooks/` | versioned local git hooks (install: `cp tools/hooks/pre-commit .git/hooks/`) |
+| `docs/` | architecture (`MACUPDATER-BREAKDOWN.md`), phase history (`BUILD-PLAN.md`), release runbook, threat model, evidence, earlier log (`archive/AGENT_LOG.md`, read-only) |
 
 ## Quick start
 
