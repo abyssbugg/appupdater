@@ -140,13 +140,18 @@ struct UpdatestFooter: View {
                 .disabled(isRefreshing)
                 .help("Refresh and check all apps now")
 
-                HStack(spacing: 5) {
-                    Image(systemName: "person.2")
-                    Text(secondaryText ?? communityText)
+                Button {
+                    appState.requestSettingsSheet(.network)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.2")
+                        Text(secondaryText ?? communityText)
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(UpdatestTheme.secondaryText)
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(UpdatestTheme.secondaryText)
-                .help("Optional serverless community version feed. Configure it in Settings → Network.")
+                .buttonStyle(.plain)
+                .help("Updatest Network is proprietary; AppUpdater uses an optional serverless community feed. Click to configure it in Settings → Network.")
 
                 Spacer(minLength: 0)
 

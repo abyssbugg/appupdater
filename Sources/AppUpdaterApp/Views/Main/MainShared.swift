@@ -181,8 +181,7 @@ extension AppRow {
             guard let candidate = sparkleCandidate, let installed = app.shortVersion else { return false }
             return VersionOracle().compare(candidate.newestShortVersion, installed) == .greater
         }()
-        let hasSparkleFramework = FileManager.default.fileExists(
-            atPath: app.path + "/Contents/Frameworks/Sparkle.framework")
+        let hasSparkleFramework = FrameworkProbe.hasFramework("Sparkle.framework", inAppPath: app.path)
         if !app.isMacAppStore,
            app.sparkleFeedURL != nil || hasSparkleFramework || sparkleCandidate != nil {
             let resolvedIsCask = check?.resolved?.source == .cask

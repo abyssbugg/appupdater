@@ -221,6 +221,18 @@ Verification from this pass:
 - `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-openfix2.log`).
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-openfix2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 
+## Eighth pass (2026-12-25 — tab-switch lag + footer community indicator)
+
+- **Tab-switch lag fixed**: switching Packages/System/Search → Apps took ~2.1s because `AppListPane.tableHeader` called `categoryCount`/`sourceCount` for every menu entry, and each call rebuilt `AppState.categoryContext()` (disk read of manual pins + O(rows × casks) matching with `URL(fileURLWithPath:)` per row). `AppListPane` now computes `categoryContext()` once per render and passes it through category/source counts and row filtering; `installedHomebrewCask`/`HomebrewInstalledSource.match` use `(path as NSString).lastPathComponent` instead of allocating URLs; embedded framework checks (Sparkle/Electron) are cached in `FrameworkProbe`. Measured tab switches are now ~120–250ms instead of ~2.1s.
+- **Footer two-people indicator**: Updatest's two-people indicator is its proprietary Updatest Network refresh countdown; AppUpdater's is the optional serverless community feed, which is off because no feed URL is configured (`communityFeedURL` empty). The indicator is now a button that opens Settings → Network, with help text explaining the proprietary-vs-community distinction; the Network tab already explains how to point it at a public HTTPS JSON feed. No proprietary Updatest Network data is copied or queried.
+
+Verification from this pass:
+
+- `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-lag.log`).
+- `swiftlint lint`: **0 serious errors** (`/tmp/lint-lag.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-lag2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- Live-verified: Packages/System/Search → Apps switches measured at ~120–250ms; clicking the footer `Community feed off` indicator opens Settings → Network with the community-feed explanation.
+
 ## Honest readiness
 
 | Area | Readiness |

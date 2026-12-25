@@ -175,7 +175,7 @@ public enum ManagedUpdaterDetector {
                 note: "The app declares a Sparkle update feed.",
                 bundleIdentifier: app.bundleIdentifier)
         }
-        if fm.fileExists(atPath: app.path + "/Contents/Frameworks/Electron Framework.framework") {
+        if FrameworkProbe.hasFramework("Electron Framework.framework", inAppPath: app.path) {
             return ManagedUpdaterInfo(
                 kind: .electron,
                 displayName: "Electron",

@@ -59,8 +59,7 @@ struct AppListPane: View {
         list.rows.filter { !$0.app.isSystemApp }
     }
 
-    private var categoryRows: [AppRow] {
-        let context = appState.categoryContext()
+    private func categoryRows(context: AppCategoryContext) -> [AppRow] {
         var rows = list.filteredRows.filter {
             AppCategoryFilter.admits($0, category: category, context: context)
         }
@@ -118,10 +117,10 @@ struct AppListPane: View {
         return AppVersion(minimum).compare(to: AppVersion(current)) == .greater
     }
 
-    private var visibleRows: [AppRow] {
-        var rows = categoryRows
+    private func visibleRows(context: AppCategoryContext) -> [AppRow] {
+        var rows = categoryRows(context: context)
         if sourceFilter != .all {
-            rows = rows.filter { sourceMatches($0, sourceFilter) }
+            rows = rows.filter { sourceMatches($0, sourceFilter, context: context) }
         }
         if excludeOtherSources {
             rows = rows.filter {
@@ -135,7 +134,7 @@ struct AppListPane: View {
         appState.isInstalledViaHomebrew(row)
     }
 
-    private func sourceMatches(_ row: AppRow, _ filter: SourceFilter) -> Bool {
+    private func sourceMatches(_ row: AppRow, _ filter: SourceFilter, context: AppCategoryContext) -> Bool {
         switch filter {
         case .all: return true
         case .appStore: return row.app.isMacAppStore
@@ -149,13 +148,13 @@ struct AppListPane: View {
         case .electron: return !row.app.isMacAppStore && row.isElectron
         case .managedUpdater: return row.isManagedUpdater
         case .community: return row.answeringSources.contains(.community)
-        case .manual: return appState.categoryContext().manualBundleIDs.contains(row.app.bundleIdentifier)
+        case .manual: return context.manualBundleIDs.contains(row.app.bundleIdentifier)
         case .noSource: return row.answeringSources.isEmpty
         }
     }
 
-    private func sourceCount(_ filter: SourceFilter) -> Int {
-        categoryRows.filter { sourceMatches($0, filter) }.count
+    private func sourceCount(_ filter: SourceFilter, context: AppCategoryContext) -> Int {
+        categoryRows(context: context).filter { sourceMatches($0, filter, context: context) }.count
     }
 
     private var updatesCount: Int {
@@ -170,9 +169,8 @@ struct AppListPane: View {
         allAppRows.filter { appState.canUpdate($0) }
     }
 
-    private func categoryCount(_ item: AppCategory) -> Int {
-        let context = appState.categoryContext()
-        return allAppRows.filter { AppCategoryFilter.admits($0, category: item, context: context) }.count
+    private func categoryCount(_ item: AppCategory, context: AppCategoryContext) -> Int {
+        allAppRows.filter { AppCategoryFilter.admits($0, category: item, context: context) }.count
     }
 
     private var runningUpdatableRows: [AppRow] {
@@ -236,14 +234,16 @@ struct AppListPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let context = appState.categoryContext()
+        let rows = visibleRows(context: context)
+        return VStack(spacing: 0) {
             header
-            tableHeader
+            tableHeader(context: context)
             Divider()
-            if visibleRows.isEmpty {
+            if rows.isEmpty {
                 emptyState
             } else {
-                rowsList
+                rowsList(rows: rows)
             }
             UpdateQueuePanel()
             if appState.showConsole {
@@ -400,25 +400,25 @@ struct AppListPane: View {
         }
     }
 
-    private var tableHeader: some View {
+    private func tableHeader(context: AppCategoryContext) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: 60, height: 1)
             HStack(spacing: 4) {
                 Menu {
                     Section("Filter") {
-                        appFilterButton(.all, title: "All (" + String(categoryCount(.all)) + ")", symbol: "square.grid.2x2")
-                        appFilterButton(.updates, title: "Updates Only (" + String(categoryCount(.updates)) + ")", symbol: "clock")
-                        appFilterButton(.adoptable, title: "Adoptable (" + String(categoryCount(.adoptable)) + ")", symbol: "shippingbox")
-                        appFilterButton(.skipped, title: "Skipped Updates (" + String(categoryCount(.skipped)) + ")", symbol: "arrow.right")
+                        appFilterButton(.all, title: "All (" + String(categoryCount(.all, context: context)) + ")", symbol: "square.grid.2x2")
+                        appFilterButton(.updates, title: "Updates Only (" + String(categoryCount(.updates, context: context)) + ")", symbol: "clock")
+                        appFilterButton(.adoptable, title: "Adoptable (" + String(categoryCount(.adoptable, context: context)) + ")", symbol: "shippingbox")
+                        appFilterButton(.skipped, title: "Skipped Updates (" + String(categoryCount(.skipped, context: context)) + ")", symbol: "arrow.right")
                     }
                     Section("Ignored") {
-                        appFilterButton(.ignored, title: "All (" + String(categoryCount(.ignored)) + ")", symbol: "eye.slash")
-                        appFilterButton(.ignoredByYou, title: "By You (" + String(categoryCount(.ignoredByYou)) + ")", symbol: "eye.slash")
-                        appFilterButton(.ignoredSetapp, title: "Setapp (" + String(categoryCount(.ignoredSetapp)) + ")", symbol: "square.stack.3d.up")
-                        appFilterButton(.ignoredTestFlight, title: "TestFlight (" + String(categoryCount(.ignoredTestFlight)) + ")", symbol: "airplane")
-                        appFilterButton(.ignoredPinned, title: "Pinned (" + String(categoryCount(.ignoredPinned)) + ")", symbol: "pin")
-                        appFilterButton(.ignoredAdoption, title: "Homebrew Adoption (" + String(categoryCount(.ignoredAdoption)) + ")", symbol: "shippingbox")
-                        appFilterButton(.ignoredAPI, title: "Community (" + String(categoryCount(.ignoredAPI)) + ")", symbol: "person.2")
+                        appFilterButton(.ignored, title: "All (" + String(categoryCount(.ignored, context: context)) + ")", symbol: "eye.slash")
+                        appFilterButton(.ignoredByYou, title: "By You (" + String(categoryCount(.ignoredByYou, context: context)) + ")", symbol: "eye.slash")
+                        appFilterButton(.ignoredSetapp, title: "Setapp (" + String(categoryCount(.ignoredSetapp, context: context)) + ")", symbol: "square.stack.3d.up")
+                        appFilterButton(.ignoredTestFlight, title: "TestFlight (" + String(categoryCount(.ignoredTestFlight, context: context)) + ")", symbol: "airplane")
+                        appFilterButton(.ignoredPinned, title: "Pinned (" + String(categoryCount(.ignoredPinned, context: context)) + ")", symbol: "pin")
+                        appFilterButton(.ignoredAdoption, title: "Homebrew Adoption (" + String(categoryCount(.ignoredAdoption, context: context)) + ")", symbol: "shippingbox")
+                        appFilterButton(.ignoredAPI, title: "Community (" + String(categoryCount(.ignoredAPI, context: context)) + ")", symbol: "person.2")
                     }
                     Section("Sort") {
                         sortButton(.updateFirst, title: "Updates First", symbol: "arrow.up.arrow.down")
@@ -443,17 +443,17 @@ struct AppListPane: View {
 
             HStack(spacing: 4) {
                 Menu {
-                    sourceButton(.all, symbol: "square.grid.2x2")
-                    sourceButton(.appStore, symbol: "bag")
-                    sourceButton(.homebrew, symbol: "shippingbox")
-                    sourceButton(.homebrewCatalog, symbol: "shippingbox.and.arrow.backward")
-                    sourceButton(.sparkle, symbol: "sparkles")
-                    sourceButton(.github, symbol: "chevron.left.forwardslash.chevron.right")
-                    sourceButton(.electron, symbol: "atom")
-                    sourceButton(.managedUpdater, symbol: "gearshape.2")
-                    sourceButton(.community, symbol: "person.2")
-                    sourceButton(.manual, symbol: "hand.point.up.left")
-                    sourceButton(.noSource, symbol: "questionmark.square")
+                    sourceButton(.all, context: context, symbol: "square.grid.2x2")
+                    sourceButton(.appStore, context: context, symbol: "bag")
+                    sourceButton(.homebrew, context: context, symbol: "shippingbox")
+                    sourceButton(.homebrewCatalog, context: context, symbol: "shippingbox.and.arrow.backward")
+                    sourceButton(.sparkle, context: context, symbol: "sparkles")
+                    sourceButton(.github, context: context, symbol: "chevron.left.forwardslash.chevron.right")
+                    sourceButton(.electron, context: context, symbol: "atom")
+                    sourceButton(.managedUpdater, context: context, symbol: "gearshape.2")
+                    sourceButton(.community, context: context, symbol: "person.2")
+                    sourceButton(.manual, context: context, symbol: "hand.point.up.left")
+                    sourceButton(.noSource, context: context, symbol: "questionmark.square")
                     Divider()
                     Toggle("Exclude Apps with Other Sources", isOn: $excludeOtherSources)
                 } label: {
@@ -479,20 +479,20 @@ struct AppListPane: View {
         sourceFilter == .all ? "Source" : "Source: " + sourceFilter.title
     }
 
-    private func sourceButton(_ item: SourceFilter, symbol: String) -> some View {
+    private func sourceButton(_ item: SourceFilter, context: AppCategoryContext, symbol: String) -> some View {
         Button {
             sourceFilter = item
         } label: {
-            Label((sourceFilter == item ? "✓ " : "") + item.title + " (" + String(sourceCount(item)) + ")", systemImage: symbol)
+            Label((sourceFilter == item ? "✓ " : "") + item.title + " (" + String(sourceCount(item, context: context)) + ")", systemImage: symbol)
         }
     }
 
     // MARK: rows
 
-    private var rowsList: some View {
+    private func rowsList(rows: [AppRow]) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(Array(visibleRows.enumerated()), id: \.element.id) { index, row in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     AppTableRow(
                         row: row,
                         selected: list.selection == row.id,
@@ -510,11 +510,9 @@ struct AppListPane: View {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 40))
                 .foregroundStyle(.tertiary)
-            Text(visibleRows.isEmpty ? "No Apps" : "No Updates Available")
+            Text("No Updates Available")
                 .font(.title3.weight(.semibold))
-            Text(visibleRows.isEmpty
-                 ? "Check for updates to scan your Applications folders."
-                 : "Nothing matches the current category or filter.")
+            Text("Check for updates to scan your Applications folders.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

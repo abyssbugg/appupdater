@@ -466,9 +466,9 @@ extension AppState {
     /// first and cask token second (including channel-suffixed tokens).
     func installedHomebrewCask(for row: AppRow) -> HomebrewPackage? {
         guard let snapshot = homebrewSnapshot else { return nil }
-        let appFile = URL(fileURLWithPath: row.app.path).lastPathComponent.lowercased()
+        let appFile = (row.app.path as NSString).lastPathComponent.lowercased()
         if let byPath = snapshot.casks.first(where: { package in
-            package.appPaths.contains { URL(fileURLWithPath: $0).lastPathComponent.lowercased() == appFile }
+            package.appPaths.contains { ($0 as NSString).lastPathComponent.lowercased() == appFile }
         }) {
             return byPath
         }

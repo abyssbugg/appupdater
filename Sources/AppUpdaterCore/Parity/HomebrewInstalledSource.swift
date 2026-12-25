@@ -46,9 +46,9 @@ public struct HomebrewInstalledSource: UpdateSource, Sendable {
     /// Matches an installed app to a Homebrew cask by artifact path first,
     /// then by normalized cask token / app name.
     public static func match(app: InstalledApp, in snapshot: HomebrewPackagesSnapshot) -> HomebrewPackage? {
-        let appFile = URL(fileURLWithPath: app.path).lastPathComponent.lowercased()
+        let appFile = (app.path as NSString).lastPathComponent.lowercased()
         if let byPath = snapshot.casks.first(where: { package in
-            package.appPaths.contains { URL(fileURLWithPath: $0).lastPathComponent.lowercased() == appFile }
+            package.appPaths.contains { ($0 as NSString).lastPathComponent.lowercased() == appFile }
         }) {
             return byPath
         }

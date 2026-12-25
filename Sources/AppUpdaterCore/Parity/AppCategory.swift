@@ -311,8 +311,7 @@ public extension AppRow {
         if check?.candidates.contains(where: { $0.sourceDetail?.lowercased().contains("electron") == true }) == true {
             return true
         }
-        return FileManager.default.fileExists(
-            atPath: app.path + "/Contents/Frameworks/Electron Framework.framework")
+        return FrameworkProbe.hasFramework("Electron Framework.framework", inAppPath: app.path)
     }
 
     var isHomebrewCask: Bool {

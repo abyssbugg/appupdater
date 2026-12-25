@@ -98,8 +98,7 @@ extension AppDetailContent {
                 value: VersionText.newest(resolved),
                 info: sourceHelp(.github)))
         }
-        let hasSparkleFramework = FileManager.default.fileExists(
-            atPath: row.app.path + "/Contents/Frameworks/Sparkle.framework")
+        let hasSparkleFramework = FrameworkProbe.hasFramework("Sparkle.framework", inAppPath: row.app.path)
         if !seen.contains(.sparkle),
            row.app.sparkleFeedURL != nil || hasSparkleFramework {
             rows.append(SourceRowModel(
