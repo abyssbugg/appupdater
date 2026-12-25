@@ -58,6 +58,63 @@
 
 import Foundation
 
+/// Updatest's Electron provider taxonomy (recovered from ElectronProvider).
+public enum ElectronProvider: String, Codable, CaseIterable, Sendable {
+    case generic
+    case github
+    case s3
+    case spaces
+    case keygen
+    case snapStore
+    case custom
+    case squirrelServer
+
+    public static func parse(_ raw: String?) -> ElectronProvider? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !trimmed.isEmpty else { return nil }
+        switch trimmed {
+        case "generic": return .generic
+        case "github": return .github
+        case "s3": return .s3
+        case "spaces": return .spaces
+        case "keygen": return .keygen
+        case "snapstore", "snap_store", "snap-store": return .snapStore
+        case "custom": return .custom
+        case "squirrelserver", "squirrel_server", "squirrel-server": return .squirrelServer
+        default: return nil
+        }
+    }
+}
+
+/// Normalized Electron update configuration (Updatest ElectronInfo parity).
+public struct ElectronInfo: Codable, Hashable, Sendable {
+    public var provider: ElectronProvider
+    public var updateURL: URL?
+    public var owner: String?
+    public var repo: String?
+    public var channel: String?
+    public var updaterCacheDirName: String?
+    public var supportsAutoUpdate: Bool
+
+    public init(
+        provider: ElectronProvider,
+        updateURL: URL? = nil,
+        owner: String? = nil,
+        repo: String? = nil,
+        channel: String? = nil,
+        updaterCacheDirName: String? = nil,
+        supportsAutoUpdate: Bool = true
+    ) {
+        self.provider = provider
+        self.updateURL = updateURL
+        self.owner = owner
+        self.repo = repo
+        self.channel = channel
+        self.updaterCacheDirName = updaterCacheDirName
+        self.supportsAutoUpdate = supportsAutoUpdate
+    }
+}
+
 /// Flat `key: value` reader for `app-update.yml` (Electron's own config).
 struct ElectronUpdateYml {
     var provider: String?
@@ -65,6 +122,15 @@ struct ElectronUpdateYml {
     var repo: String?
     var url: String?
     var channel: String?
+    var bucket: String?
+    var region: String?
+    var endpoint: String?
+    var path: String?
+    var name: String?
+    var product: String?
+    var account: String?
+    var updaterCacheDirName: String?
+    var supportsAutoUpdate: Bool?
 }
 
 /// Parsed shape of electron-builder's `latest-mac.yml` release metadata.
@@ -101,7 +167,130 @@ enum ElectronYaml {
         result.repo = keys["repo"]
         result.url = keys["url"]
         result.channel = keys["channel"]
+        result.bucket = keys["bucket"]
+        result.region = keys["region"]
+        result.endpoint = keys["endpoint"]
+        result.path = keys["path"]
+        result.name = keys["name"]
+        result.product = keys["product"]
+        result.account = keys["account"]
+        result.updaterCacheDirName = keys["updaterCacheDirName"]
+        if let raw = keys["supportsAutoUpdate"]?.lowercased() {
+            result.supportsAutoUpdate = raw == "true" || raw == "yes" || raw == "1"
+        }
         return result
+    }
+
+    /// Normalize a parsed app-update.yml into Updatest's ElectronInfo shape,
+    /// including provider-specific update URL construction. Returns nil when
+    /// the provider is missing/unknown or the provider's required fields are
+    /// absent (honest unresolvable, never a guessed URL).
+    static func electronInfo(from config: ElectronUpdateYml) -> ElectronInfo? {
+        guard let provider = ElectronProvider.parse(config.provider) else { return nil }
+        let channel = clean(config.channel)
+        let cacheName = clean(config.updaterCacheDirName)
+        let supports = config.supportsAutoUpdate ?? (provider != .snapStore)
+        switch provider {
+        case .github:
+            return ElectronInfo(
+                provider: .github,
+                updateURL: githubRepoURL(owner: config.owner, repo: config.repo),
+                owner: clean(config.owner),
+                repo: clean(config.repo),
+                channel: channel,
+                updaterCacheDirName: cacheName,
+                supportsAutoUpdate: supports)
+        case .generic, .custom, .keygen, .squirrelServer:
+            guard let base = httpsBase(config.url) else { return nil }
+            return ElectronInfo(
+                provider: provider,
+                updateURL: base,
+                owner: clean(config.owner),
+                repo: clean(config.repo),
+                channel: channel,
+                updaterCacheDirName: cacheName,
+                supportsAutoUpdate: supports)
+        case .s3:
+            guard let base = s3Base(config) else { return nil }
+            return ElectronInfo(
+                provider: .s3,
+                updateURL: base,
+                channel: channel,
+                updaterCacheDirName: cacheName,
+                supportsAutoUpdate: supports)
+        case .spaces:
+            guard let base = spacesBase(config) else { return nil }
+            return ElectronInfo(
+                provider: .spaces,
+                updateURL: base,
+                channel: channel,
+                updaterCacheDirName: cacheName,
+                supportsAutoUpdate: supports)
+        case .snapStore:
+            return ElectronInfo(
+                provider: .snapStore,
+                updateURL: nil,
+                channel: channel,
+                updaterCacheDirName: cacheName,
+                supportsAutoUpdate: false)
+        }
+    }
+
+    private static func clean(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    private static func httpsBase(_ raw: String?) -> URL? {
+        guard let raw = clean(raw), var components = URLComponents(string: raw),
+              components.scheme?.lowercased() == "https" else { return nil }
+        if !components.path.hasSuffix("/") { components.path += "/" }
+        return components.url
+    }
+
+    private static func githubRepoURL(owner: String?, repo: String?) -> URL? {
+        guard let owner = clean(owner), let repo = clean(repo) else { return nil }
+        return URL(string: "https://github.com/\(owner)/\(repo)")
+    }
+
+    private static func s3Base(_ config: ElectronUpdateYml) -> URL? {
+        let path = clean(config.path) ?? ""
+        if let endpoint = httpsBase(config.endpoint) {
+            return appendPath(path, to: endpoint)
+        }
+        guard let bucket = clean(config.bucket) else { return nil }
+        let region = clean(config.region)
+        let host = region.map { "\(bucket).s3.\($0).amazonaws.com" } ?? "\(bucket).s3.amazonaws.com"
+        guard var components = URLComponents(string: "https://\(host)") else { return nil }
+        components.path = "/" + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !components.path.hasSuffix("/") { components.path += "/" }
+        return components.url
+    }
+
+    private static func spacesBase(_ config: ElectronUpdateYml) -> URL? {
+        let path = clean(config.path) ?? ""
+        if let endpoint = httpsBase(config.endpoint) {
+            return appendPath(path, to: endpoint)
+        }
+        guard let name = clean(config.name) ?? clean(config.bucket) else { return nil }
+        let region = clean(config.region) ?? "nyc3"
+        guard var components = URLComponents(string: "https://\(name).\(region).digitaloceanspaces.com") else {
+            return nil
+        }
+        components.path = "/" + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !components.path.hasSuffix("/") { components.path += "/" }
+        return components.url
+    }
+
+    private static func appendPath(_ path: String, to base: URL) -> URL? {
+        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !trimmed.isEmpty {
+            components.path += trimmed
+            if !components.path.hasSuffix("/") { components.path += "/" }
+        }
+        return components.url
     }
 
     /// Parse electron-builder's `latest-mac.yml`. Tolerant of the observed

@@ -121,6 +121,15 @@ struct SystemUpdatesView: View {
         return snapshot?.entries.first { $0.id == selectedID }
     }
 
+    private func restoreNavigation() {
+        let nav = appState.navigationState
+        filter = SystemFilter(rawValue: nav.systemFilter) ?? .all
+        sort = SystemSort(rawValue: nav.systemSort) ?? .updatesFirst
+        sourceFilter = SystemSourceFilter(rawValue: nav.systemSource) ?? .all
+        ignoredOnly = nav.systemIgnoredOnly
+        selectedID = nav.selectedSystemID
+    }
+
     private func applyRequestedSystem() {
         guard let requested = appState.requestedSystemID else { return }
         selectedID = requested
@@ -153,9 +162,25 @@ struct SystemUpdatesView: View {
                     .background(UpdatestTheme.detailBackground)
             }
         }
+        .onAppear { restoreNavigation() }
         .task {
             if appState.systemSnapshot == nil { await appState.loadSystemUpdates() }
             applyRequestedSystem()
+        }
+        .onChange(of: filter) { _, new in
+            appState.updateNavigation { $0.systemFilter = new.rawValue }
+        }
+        .onChange(of: sort) { _, new in
+            appState.updateNavigation { $0.systemSort = new.rawValue }
+        }
+        .onChange(of: sourceFilter) { _, new in
+            appState.updateNavigation { $0.systemSource = new.rawValue }
+        }
+        .onChange(of: ignoredOnly) { _, new in
+            appState.updateNavigation { $0.systemIgnoredOnly = new }
+        }
+        .onChange(of: selectedID) { _, new in
+            appState.updateNavigation { $0.selectedSystemID = new }
         }
         .onChange(of: appState.requestedSystemID) { _, _ in
             applyRequestedSystem()

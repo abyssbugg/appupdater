@@ -144,6 +144,12 @@ public struct SparkleSource: UpdateSource {
         if selected.criticalUpdate {
             detailParts.append("critical")
         }
+        if let phased = selected.phasedRolloutInterval {
+            detailParts.append("phased rollout: \(phased) day(s)")
+        }
+        if let installationType = selected.installationType {
+            detailParts.append("installation type: \(installationType)")
+        }
         if let overrideChannel {
             detailParts.append("channel override: \(overrideChannel)")
         }
@@ -179,7 +185,9 @@ public struct SparkleSource: UpdateSource {
             sourceDetail: detailParts.joined(separator: "; "),
             // nil (not []) when the item carries no deltas: absence stays nil across the
             // Codable round-trip, matching pre-delta payloads.
-            sparkleDeltas: deltas.isEmpty ? nil : deltas
+            sparkleDeltas: deltas.isEmpty ? nil : deltas,
+            sparklePhasedRolloutInterval: selected.phasedRolloutInterval,
+            sparkleInstallationType: selected.installationType
         )
     }
 

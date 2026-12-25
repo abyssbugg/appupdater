@@ -263,12 +263,33 @@ Verification from this pass:
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header10.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Apps header pixel-matched against Updatest (`/tmp/our-header-final8.png` vs `/tmp/updatest-header-now.png`); Packages and System headers rechecked (`/tmp/our-packages-header-final2.png`, `/tmp/our-system-header-final2.png`).
 
+## Eleventh pass (2026-12-25 — teardown residual list closed)
+
+The deep-study reconciliation (`25-updatest-deep-study.md` §19) listed 10 residual items. Re-verified against the branch and closed every feasible one:
+
+- **Already present (deep-study misses):** (1) install-time developer-signature match — `CodeSignatureVerifier` + `AppSwapper.swap` STEP 2a already compares team ID/designated requirement and validates the staged signature before any rename; (3) GitHub release asset digests — `GithubSource` already consumes `sha256:` digests from the API/expanded-assets page as `sha256Hex`.
+- **Gatekeeper pre-assessment:** new `GatekeeperCheck.swift` (`GatekeeperProbe` + `GatekeeperPolicy`) runs `spctl -a -vv` on installed and staged bundles before the swap; refuses a staged rejection/unknown when the installed app is accepted, allows both-rejected ad-hoc/unsigned pairs with an honest note, and records the verdict in the swap receipt.
+- **DMG trailing magic:** `UpdateDownloader.verifyDMGMagic` checks the 512-byte UDIF `koly` trailer; wired into `InstallCoordinator.verifyArtifactMagic` alongside the existing zip/pkg leading-magic checks.
+- **Sparkle attributes:** `AppcastParser` parses `sparkle:phasedRolloutInterval` and `sparkle:installationType`; `UpdateInfo` carries both and `SparkleSource.sourceDetail` reports them.
+- **Soft-timeout feed checks:** `UpdateCheckEngine.sourceTimeout` (default 20s) races each source; a slow source is cancelled, recorded in `failures` + `UpdateCheck.softTimedOutSources`, and the batch continues.
+- **Electron provider taxonomy:** `ElectronProvider` (generic/github/s3/spaces/keygen/snapStore/custom/squirrelServer) + `ElectronInfo`; provider-specific HTTPS URL construction (s3 bucket/endpoint, DigitalOcean Spaces, generic/custom/keygen/squirrelServer), channel-specific feed variants, and provider detail in `sourceDetail`.
+- **Environment probe depth:** new `EnvironmentStatus` + `EnvironmentProbe` (Homebrew, network, mas CLI/version/sudo/outdated, Microsoft AutoUpdate, default browser) surfaced in Settings → Advanced → Environment.
+- **Engine telemetry:** new `UpdateCheckMetrics.swift` (`SourceTiming`, `AppCheckTiming`, `SourceCheckMetrics`, `UpdateCheckMetrics`); per-source timings + per-app duration recorded, `checkAllWithMetrics` returns batch metrics with slowest-app and per-source aggregates, and the Apps pipeline logs the slowest app per batch to the console.
+- **UI-state persistence:** new `NavigationState` + `NavigationStateStore` (`navigation.json`) persists selected tab, per-tab filters/sort/source/query/selection, and detail-pane visibility; wired into Apps, Packages, System, and Search.
+
+Verification from this pass:
+
+- `swift test`: **1108 tests / 104 suites passed** (`/tmp/test-residual2.log`).
+- `swiftlint lint`: **0 serious errors** (`/tmp/lint-residual2.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-residual.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- New test suites: `GatekeeperCheckTests`, `DMGMagicTests`, `ElectronProviderTests`, `EnvironmentStatusTests`, `UpdateCheckMetricsTests`, `NavigationStateTests`; Sparkle attribute test added to `SparkleSourceTests`, soft-timeout test added to `EngineConcurrencyTests`.
+
 ## Honest readiness
 
 | Area | Readiness |
 |---|---|
 | Core update engine, installer, verification, backups, rollback, scheduler | ~99% |
-| Updatest feature parity (UI + core services) | ~99% |
+| Updatest feature parity (UI + core services) | ~99.5% |
 | UI/UX parity (main window, tables, detail, Packages, System, Search, Settings, menu bar, Dock, inline console) | ~99% |
 | Preference wiring depth | ~98% |
 | Proprietary Updatest Network / license management | 0% by design (not replicated; optional serverless community feed instead) |

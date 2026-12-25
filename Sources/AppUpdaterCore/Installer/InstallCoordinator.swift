@@ -269,11 +269,12 @@ public struct InstallCoordinator: Sendable {
                 receipt(.verifyArtifactMagic, startedAt: startedAt, succeeded: true,
                         detail: "pkg magic xar! re-verified over the staged bytes")
             case .dmg:
-                // No leading magic exists for UDIF; authenticity is confirmed by
-                // hdiutil attach succeeding in the deploy step (documented lane
-                // boundary, not a silently skipped check).
+                // UDIF has no leading magic; its 512-byte `koly` trailer is the
+                // trailing magic. Re-read it over the staged bytes, then deploy
+                // still confirms mount-time authenticity with hdiutil.
+                try UpdateDownloader.verifyDMGMagic(at: downloaded.stagedURL)
                 receipt(.verifyArtifactMagic, startedAt: startedAt, succeeded: true,
-                        detail: "dmg carries no leading magic (documented boundary) — authenticity confirmed at mount time by deploy")
+                        detail: "dmg UDIF koly trailer re-verified over the staged bytes")
             }
         } catch {
             abort(.verifyArtifactMagic, startedAt: Date(), error: error)
@@ -390,8 +391,9 @@ public struct InstallCoordinator: Sendable {
                     + "(disposition failed: \(Self.describe(error)))"
             }
             let signatureNote = result.signatureDetail.map { "; signature: \($0)" } ?? ""
+            let gatekeeperNote = result.gatekeeperDetail.map { "; gatekeeper: \($0)" } ?? ""
             receipt(.swapBundles, startedAt: startedAt, succeeded: true,
-                    detail: "swapped into \(plan.app.path); \(dispositionDetail)\(signatureNote)")
+                    detail: "swapped into \(plan.app.path); \(dispositionDetail)\(signatureNote)\(gatekeeperNote)")
         } catch {
             abort(.swapBundles, startedAt: Date(), error: error)
             return done()

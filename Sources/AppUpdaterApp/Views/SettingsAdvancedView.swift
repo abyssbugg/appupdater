@@ -9,6 +9,7 @@ struct SettingsAdvancedView: View {
     @State private var diagnosticsCopied = false
     @State private var diagnosticsCrashCount: Int?
     @State private var migrationCheckNote: String?
+    @State private var environmentStatus: EnvironmentStatus?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +26,24 @@ struct SettingsAdvancedView: View {
                     Toggle("Show brew output", isOn: appState.prefBinding(\.showBrewOutput))
                     Toggle("Show only leaves", isOn: appState.prefBinding(\.showOnlyLeaves))
                     Button("Open Proxy Settings…") { appState.requestSettingsSheet(.proxy) }
+                }
+
+                Section("Environment") {
+                    if let environment = environmentStatus {
+                        LabeledContent("Homebrew", value: environment.hasHomebrew ? "Installed" : "Not installed")
+                        LabeledContent("Network", value: environment.hasNetwork ? "Reachable" : "Offline")
+                        LabeledContent("mas CLI", value: environment.hasMASCLI
+                            ? (environment.masVersion.map { "Version " + $0 } ?? "Installed")
+                            : "Not installed")
+                        if environment.hasMASCLI {
+                            LabeledContent("mas password", value: environment.masRequiresSudo ? "Required" : "Not required")
+                            LabeledContent("mas status", value: environment.masIsOutdated ? "Outdated (requires 4.0+)" : "Current")
+                        }
+                        LabeledContent("Microsoft AutoUpdate", value: environment.hasMicrosoftAutoUpdate ? "Installed" : "Not installed")
+                        LabeledContent("Default browser", value: environment.defaultBrowserName ?? "Unknown")
+                    } else {
+                        Text("Probing environment…").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Console and logs") {
@@ -98,6 +117,9 @@ struct SettingsAdvancedView: View {
             SettingsPaneFooter(onClose: onClose)
         }
         .frame(minWidth: 580, minHeight: 600)
+        .task {
+            environmentStatus = await EnvironmentProbe.live.probe()
+        }
     }
 
     private func copyDiagnostics() {

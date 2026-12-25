@@ -144,12 +144,28 @@ struct SparkleSourceTests {
     </rss>
     """#
 
+    private static let attributesAppcastXML = #"""
+    <?xml version="1.0" standalone="yes"?>
+    <rss xmlns:sparkle="http://www.sparkle-project.org/xml/sparkle/2008" version="2.0">
+      <channel>
+        <title>AttributesApp Updates</title>
+        <item>
+          <title>Version 3.0</title>
+          <pubDate>Mon, 27 Oct 2025 10:00:00 +0000</pubDate>
+          <enclosure url="https://example.com/files/Attributes-3.0.pkg" sparkle:version="3.0.0" sparkle:shortVersionString="3.0" sparkle:installationType="package" sparkle:edSignature="MEUCIQDAttrsSignature1234==" type="application/octet-stream" length="9000000"/>
+          <sparkle:phasedRolloutInterval>7</sparkle:phasedRolloutInterval>
+        </item>
+      </channel>
+    </rss>
+    """#
+
     private static let routes: [String: (status: Int, body: String)] = [
         RoutePath.main: (200, mainAppcastXML),
         RoutePath.fallback: (200, fallbackAppcastXML),
         RoutePath.older: (200, olderAppcastXML),
         RoutePath.channels: (200, channelsAppcastXML),
         "/v1/deltas.xml": (200, deltasAppcastXML),
+        "/v1/attributes.xml": (200, attributesAppcastXML),
     ]
 
     // MARK: - Hermetic transport
@@ -576,6 +592,18 @@ struct SparkleSourceTests {
         #expect(update.downloadURL?.absoluteString == "https://example.com/files/Channel-4.0n.zip")
         #expect(update.sourceDetail?.contains("channel override: nightly") == true)
         #expect(update.sourceDetail?.contains("channel: nightly") == true)
+    }
+
+    @Test
+    func phasedRolloutAndInstallationTypeAreParsedAndSurfaced() async throws {
+        let source = makeSource()
+        let info = try await source.fetchUpdateInfo(
+            for: makeApp(path: "/v1/attributes.xml", bundleVersion: "2.0.0"))
+        let update = try #require(info)
+        #expect(update.sparklePhasedRolloutInterval == 7)
+        #expect(update.sparkleInstallationType == "package")
+        #expect(update.sourceDetail?.contains("phased rollout: 7 day(s)") == true)
+        #expect(update.sourceDetail?.contains("installation type: package") == true)
     }
 
     @Test

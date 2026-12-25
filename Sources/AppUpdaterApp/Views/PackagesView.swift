@@ -172,6 +172,16 @@ struct PackagesView: View {
         return snapshot?.all.first { $0.id == selectedID }
     }
 
+    private func restoreNavigation() {
+        let nav = appState.navigationState
+        query = nav.packagesQuery
+        filter = PackageFilter(rawValue: nav.packagesFilter) ?? .all
+        kindFilter = PackageKindFilter(rawValue: nav.packagesKind) ?? .all
+        sourceFilter = PackageSourceFilter(rawValue: nav.packagesSource) ?? .all
+        sort = PackageSort(rawValue: nav.packagesSort) ?? .updatesFirst
+        selectedID = nav.selectedPackageName
+    }
+
     private func applyRequestedPackage() {
         guard let requested = appState.requestedPackageID else { return }
         selectedID = requested
@@ -214,6 +224,7 @@ struct PackagesView: View {
                     .background(UpdatestTheme.detailBackground)
             }
         }
+        .onAppear { restoreNavigation() }
         .task {
             if appState.homebrewSnapshot == nil { await appState.loadHomebrewPackages() }
             await glue.refreshBrewPins()
@@ -221,6 +232,24 @@ struct PackagesView: View {
         }
         .onChange(of: appState.requestedPackageID) { _, _ in
             applyRequestedPackage()
+        }
+        .onChange(of: query) { _, new in
+            appState.updateNavigation { $0.packagesQuery = new }
+        }
+        .onChange(of: filter) { _, new in
+            appState.updateNavigation { $0.packagesFilter = new.rawValue }
+        }
+        .onChange(of: kindFilter) { _, new in
+            appState.updateNavigation { $0.packagesKind = new.rawValue }
+        }
+        .onChange(of: sourceFilter) { _, new in
+            appState.updateNavigation { $0.packagesSource = new.rawValue }
+        }
+        .onChange(of: sort) { _, new in
+            appState.updateNavigation { $0.packagesSort = new.rawValue }
+        }
+        .onChange(of: selectedID) { _, new in
+            appState.updateNavigation { $0.selectedPackageName = new }
         }
         .confirmationDialog(
             "Uninstall " + (confirmUninstall?.name ?? "") + "?",

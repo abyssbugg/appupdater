@@ -50,6 +50,27 @@ struct MainWindowView: View {
         .onChange(of: appState.requestedSidebar) { _, _ in
             applyRequestedSidebar()
         }
+        .onChange(of: sidebarSelection) { _, new in
+            appState.updateNavigation { $0.selectedTab = new.rawValue }
+        }
+        .onChange(of: selectedCategory) { _, new in
+            appState.updateNavigation { $0.appsCategory = new.rawValue }
+        }
+        .onChange(of: showDetail) { _, new in
+            appState.updateNavigation { $0.showDetail = new }
+        }
+        .onChange(of: list.sort) { _, new in
+            appState.updateNavigation { $0.appsSort = Self.persistedSortName(new) }
+        }
+        .onChange(of: list.filter) { _, new in
+            appState.updateNavigation { $0.appsFilter = Self.persistedFilterName(new) }
+        }
+        .onChange(of: list.query) { _, new in
+            appState.updateNavigation { $0.appsQuery = new }
+        }
+        .onChange(of: list.selection) { _, new in
+            appState.updateNavigation { $0.selectedAppID = new }
+        }
         .onChange(of: list.lastError) { _, _ in errorDismissed = false }
         .onChange(of: appState.actionError) { _, _ in errorDismissed = false }
         .onChange(of: appState.lastActionMessage) { _, message in
@@ -107,15 +128,56 @@ struct MainWindowView: View {
     private func applyLaunchDefaults() {
         if !didApplyLaunchDefaults {
             didApplyLaunchDefaults = true
-            if list.sort == .name, list.query.isEmpty { list.setSort(.updateFirst) }
-            if list.filter == .pendingOnly { list.setFilter(.all) }
-            sidebarSelection = .apps
+            let nav = appState.navigationState
+            sidebarSelection = SidebarItem(rawValue: nav.selectedTab) ?? .apps
+            selectedCategory = AppCategory(rawValue: nav.appsCategory) ?? .all
+            showDetail = nav.showDetail
+            list.setSort(Self.sortKey(named: nav.appsSort) ?? .updateFirst)
+            list.setFilter(Self.listFilter(named: nav.appsFilter) ?? .all)
+            list.setQuery(nav.appsQuery)
+            list.select(nav.selectedAppID)
         }
         if list.rows.isEmpty { refreshNow() }
         if appState.homebrewSnapshot == nil {
             Task { await appState.loadHomebrewPackages() }
         }
         applyRequestedSidebar()
+    }
+
+    private static func persistedSortName(_ key: SortKey) -> String {
+        switch key {
+        case .name: return "name"
+        case .nameDescending: return "nameDescending"
+        case .updateFirst: return "updateFirst"
+        case .recentlyChecked: return "recentlyChecked"
+        }
+    }
+
+    private static func sortKey(named name: String) -> SortKey? {
+        switch name {
+        case "name": return .name
+        case "nameDescending": return .nameDescending
+        case "updateFirst": return .updateFirst
+        case "recentlyChecked": return .recentlyChecked
+        default: return nil
+        }
+    }
+
+    private static func persistedFilterName(_ filter: ListFilter) -> String {
+        switch filter {
+        case .all: return "all"
+        case .pendingOnly: return "pendingOnly"
+        case .ignoredOnly: return "ignoredOnly"
+        }
+    }
+
+    private static func listFilter(named name: String) -> ListFilter? {
+        switch name {
+        case "all": return .all
+        case "pendingOnly": return .pendingOnly
+        case "ignoredOnly": return .ignoredOnly
+        default: return nil
+        }
     }
 
     private func applyRequestedSidebar() {

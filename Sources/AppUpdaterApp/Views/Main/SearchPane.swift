@@ -124,7 +124,19 @@ struct UpdatestSearchPane: View {
                 detailPane
             }
         }
-        .onAppear { searchFocused = true }
+        .onAppear {
+            restoreNavigation()
+            searchFocused = true
+        }
+        .onChange(of: query) { _, new in
+            appState.updateNavigation { $0.searchQuery = new }
+        }
+        .onChange(of: selectedSource) { _, new in
+            appState.updateNavigation { $0.searchSource = new?.rawValue }
+        }
+        .onChange(of: selectedResultID) { _, new in
+            appState.updateNavigation { $0.selectedSearchResultID = new }
+        }
         .task {
             if appState.homebrewSnapshot == nil { await appState.loadHomebrewPackages() }
             if appState.systemSnapshot == nil { await appState.loadSystemUpdates() }
@@ -146,6 +158,15 @@ struct UpdatestSearchPane: View {
         } message: {
             Text("Runs brew uninstall for this package. AppUpdater shows the verbatim brew output.")
         }
+    }
+
+    private func restoreNavigation() {
+        let nav = appState.navigationState
+        query = nav.searchQuery
+        if query.isEmpty, let raw = nav.searchSource {
+            selectedSource = SearchSourceKind(rawValue: raw)
+        }
+        selectedResultID = nav.selectedSearchResultID
     }
 
     // MARK: - Top bar

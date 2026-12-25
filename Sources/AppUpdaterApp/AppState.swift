@@ -333,6 +333,7 @@ final class AppState: ObservableObject {
     /// launch only (the honest relaunch contract the settings caption
     /// states verbatim).
     @Published private(set) var displaySettings: DisplaySettings
+    @Published var navigationState: NavigationState
 
     /// Verbatim settings-migration outcome line (nil = the normal
     /// fresh-envelope / already-current case). A migration FAILURE lands
@@ -356,6 +357,7 @@ final class AppState: ObservableObject {
     /// filenames registered in the core SettingsMigration envelope).
     let displaySettingsStore: DisplaySettingsStore
     let welcomeTourStore: WelcomeTourStateStore
+    let navigationStore: NavigationStateStore
 
     /// The welcome-tour window + its delegate holder (NSWindow holds its
     /// delegate weakly — this is the strong reference). Non-nil only while
@@ -426,6 +428,8 @@ final class AppState: ObservableObject {
         // window exists (rationale in AppUIStateStores.swift's header).
         self.displaySettingsStore = DisplaySettingsStore(directory: support)
         self.welcomeTourStore = WelcomeTourStateStore(directory: support)
+        self.navigationStore = NavigationStateStore(directory: support)
+        self.navigationState = navigationStore.load()
         let display = displaySettingsStore.load()
         self.displaySettings = display
         self.launchShowInDock = display.showInDock

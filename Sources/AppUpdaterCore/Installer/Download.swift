@@ -493,7 +493,28 @@ public struct UpdateDownloader: Sendable {
         }
     }
 
-    /// Pkg sanity check: a flat package is an xar archive and MUST start with
+    /// DMG sanity check: a UDIF disk image ends with a 512-byte `koly` trailer
+    /// (the last 512 bytes start with "koly"). Anything else (empty file, HTML
+    /// error page, truncated download) is .magicMismatch — the staged file is
+    /// removed by the caller. This is the trailing-bytes counterpart to the
+    /// zip/pkg leading-magic checks (Updatest DirectInstallAccess parity).
+    static func verifyDMGMagic(at stageURL: URL) throws {
+        let handle = try FileHandle(forReadingFrom: stageURL)
+        defer { try? handle.close() }
+        let size = try handle.seekToEnd()
+        guard size >= 512 else {
+            throw InstallerError.magicMismatch(
+                reason: "staged dmg is too small to carry a UDIF koly trailer (\(size) bytes)")
+        }
+        try handle.seek(toOffset: size - 512)
+        let trailer = try handle.read(upToCount: 512) ?? Data()
+        guard trailer.starts(with: Data("koly".utf8)) else {
+            throw InstallerError.magicMismatch(
+                reason: "staged dmg does not end with the UDIF koly trailer")
+        }
+    }
+
+    /// Pkg sanity check: a flat package is a xar archive and MUST start with
     /// "xar!". Anything else is .magicMismatch — the staged file is removed by
     /// the caller. (This is a byte check only; signature validation of the
     /// pkg is `pkgutil --check-signature`, which is the OWNER's step — the

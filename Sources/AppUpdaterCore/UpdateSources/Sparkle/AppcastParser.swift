@@ -19,6 +19,10 @@ struct SparkleAppcastItem: Sendable, Hashable {
     var minimumSystemVersion: String?
     /// `sparkle:channel` attribute (e.g. "beta"); nil means the default channel.
     var channel: String?
+    /// `sparkle:phasedRolloutInterval` (days) when the item declares a phased rollout.
+    var phasedRolloutInterval: Int?
+    /// `sparkle:installationType` enclosure attribute (e.g. "application", "package").
+    var installationType: String?
     /// Parsed `pubDate`, or nil when absent/unparseable (kept honest — no fake date invented).
     var pubDate: Date?
     /// `sparkle:releaseNotesLink` text, else the item `<description>` HTML, stored as-given.
@@ -182,6 +186,8 @@ private final class Collector: NSObject, XMLParserDelegate {
         var criticalUpdate = false
         var itemMinimumSystem: String?
         var channel: String?
+        var phasedRolloutInterval: Int?
+        var installationType: String?
         var pubDateRaw: String?
         var releaseNotesLink: String?
         var descriptionHTML: String?
@@ -220,6 +226,7 @@ private final class Collector: NSObject, XMLParserDelegate {
     private enum CaptureKind {
         case itemMinimumSystem
         case channelMinimumSystem
+        case itemPhasedRolloutInterval
         case itemPubDate
         case itemReleaseNotesLink
         case itemDescriptionHTML
@@ -235,6 +242,8 @@ private final class Collector: NSObject, XMLParserDelegate {
                 criticalUpdate: raw.criticalUpdate,
                 minimumSystemVersion: trimmed(raw.itemMinimumSystem) ?? trimmed(channelMinimumSystem),
                 channel: trimmed(raw.channel),
+                phasedRolloutInterval: raw.phasedRolloutInterval,
+                installationType: trimmed(raw.installationType),
                 pubDate: raw.pubDateRaw.flatMap(AppcastParser.parseAppcastDate),
                 releaseNotes: trimmed(raw.releaseNotesLink)
                     ?? (raw.descriptionHTML?.isEmpty == false ? raw.descriptionHTML : nil),
@@ -340,6 +349,12 @@ private final class Collector: NSObject, XMLParserDelegate {
                 buffer = ""
             }
             current = item
+        case (true, "phasedRolloutInterval", _):
+            if item.phasedRolloutInterval == nil {
+                capture = .itemPhasedRolloutInterval
+                buffer = ""
+            }
+            current = item
         case (true, "releaseNotesLink", _):
             if item.releaseNotesLink == nil {
                 capture = .itemReleaseNotesLink
@@ -398,6 +413,14 @@ private final class Collector: NSObject, XMLParserDelegate {
                     item.itemMinimumSystem = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     current = item
                 }
+            case .itemPhasedRolloutInterval:
+                if var item = current, item.phasedRolloutInterval == nil {
+                    let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let days = Int(raw), days >= 0 {
+                        item.phasedRolloutInterval = days
+                    }
+                    current = item
+                }
             case .itemPubDate:
                 if var item = current, item.pubDateRaw == nil {
                     item.pubDateRaw = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -439,6 +462,8 @@ private final class Collector: NSObject, XMLParserDelegate {
         case .itemMinimumSystem, .channelMinimumSystem:
             // Both flavours close on the same local name; scope was fixed at capture start.
             return elementName == "minimumSystemVersion"
+        case .itemPhasedRolloutInterval:
+            return elementName == "phasedRolloutInterval"
         case .itemPubDate:
             return elementName == "pubDate" && isRSSPlain
         case .itemReleaseNotesLink:
@@ -492,6 +517,7 @@ private final class Collector: NSObject, XMLParserDelegate {
     private func applySparkleAttributes(_ attributes: [String: String], into item: inout RawItem) {
         let sparkleFieldNames: Set<String> = [
             "version", "shortVersionString", "edSignature", "channel", "criticalUpdate",
+            "installationType", "phasedRolloutInterval",
         ]
         for (key, value) in attributes {
             let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
@@ -519,6 +545,12 @@ private final class Collector: NSObject, XMLParserDelegate {
                 if item.channel == nil { item.channel = value }
             case "criticalUpdate":
                 item.criticalUpdate = true  // legacy attribute form alongside the element form
+            case "installationType":
+                if item.installationType == nil { item.installationType = value }
+            case "phasedRolloutInterval":
+                if item.phasedRolloutInterval == nil, let days = Int(value), days >= 0 {
+                    item.phasedRolloutInterval = days
+                }
             default:
                 break
             }

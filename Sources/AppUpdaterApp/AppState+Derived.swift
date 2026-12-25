@@ -127,7 +127,7 @@ extension AppState {
         }
         let apps = try await ProductionAppScanner().scan(directoryURLs: effectiveScanDirectories())
         isFindingApps = false
-        let checks = await UpdateCheckEngine(
+        let result = await UpdateCheckEngine(
             sources: await checkSources(),
             manualSource: manualSourceResolver.engineResolver(
                 session: proxySession.session, githubCacheDirectory: appSupportDirectory),
@@ -135,7 +135,14 @@ extension AppState {
             feedDerivation: FeedDerivationResolver { app in
                 SparkleFeedDerivation.candidateFeeds(appBundlePath: app.path)
             }
-        ).checkAll(apps: apps)
+        ).checkAllWithMetrics(apps: apps)
+        let checks = result.checks
+        if let slowest = result.metrics.slowestApp {
+            let ms = Int((slowest.duration * 1000).rounded())
+            consoleLog.append(
+                "Check batch: \(apps.count) apps, slowest \(slowest.appName) (\(ms) ms)",
+                level: .info)
+        }
         lastApps = apps
         lastChecks = checks
         persistLastChecks()

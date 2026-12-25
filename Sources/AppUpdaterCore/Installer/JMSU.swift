@@ -48,7 +48,8 @@ public enum AppSwapper {
     public static func swap(
         staged bundle: DeployedBundle,
         into originalPath: String,
-        signatureProbe: CodeSignatureProbe = .live
+        signatureProbe: CodeSignatureProbe = .live,
+        gatekeeperProbe: GatekeeperProbe = .live
     ) async throws -> SwapResult {
         let stagedAppURL = bundle.stagedAppURL
         let oldAppURL = URL(fileURLWithPath: originalPath)
@@ -109,6 +110,22 @@ public enum AppSwapper {
                 reason: "code signature verification failed: \(reason)")
         case .match(let detail):
             signatureDetail = detail
+        }
+
+        // STEP 2a-bis — Gatekeeper pre-assessment (Updatest parity): assess both
+        // bundles before any rename. The no-downgrade policy refuses a staged
+        // app that Gatekeeper rejects while the installed app is accepted.
+        async let installedGate = gatekeeperProbe.assess(appURL: oldAppURL)
+        async let stagedGate = gatekeeperProbe.assess(appURL: stagedAppURL)
+        let gatekeeperVerdict = GatekeeperPolicy.verify(
+            installed: await installedGate, staged: await stagedGate)
+        let gatekeeperDetail: String
+        switch gatekeeperVerdict {
+        case .mismatch(let reason):
+            throw InstallerError.swapFailed(
+                reason: "Gatekeeper pre-assessment failed: \(reason)")
+        case .match(let detail):
+            gatekeeperDetail = detail
         }
 
         // STEP 2b — unquarantine, probe-first (divergence #2). Only the NEW app.
@@ -190,7 +207,10 @@ public enum AppSwapper {
         // post-scan step, so the swap returns no version surface.
         _ = IdentityProbe.string(for: ["CFBundleShortVersionString"], in: installedInfo)
 
-        return SwapResult(oldAppMovedTo: oldMovedToPath, signatureDetail: signatureDetail)
+        return SwapResult(
+            oldAppMovedTo: oldMovedToPath,
+            signatureDetail: signatureDetail,
+            gatekeeperDetail: gatekeeperDetail)
     }
 
     /// Inline plist reading that mirrors Scan's InfoProbe (PropertyListSerialization,

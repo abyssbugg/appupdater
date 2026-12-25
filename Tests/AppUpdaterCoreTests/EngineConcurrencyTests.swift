@@ -39,6 +39,23 @@ private struct ConcurrencyProbeSource: UpdateSource {
     }
 }
 
+private struct SoftSlowSource: UpdateSource {
+    static var kind: SourceKind { .cask }
+
+    func fetchUpdateInfo(for app: InstalledApp) async throws -> UpdateInfo? {
+        try await Task.sleep(nanoseconds: 5_000_000_000)
+        return UpdateInfo(source: .cask, newestShortVersion: "9.9.9")
+    }
+}
+
+private struct SoftFastSource: UpdateSource {
+    static var kind: SourceKind { .sparkle }
+
+    func fetchUpdateInfo(for app: InstalledApp) async throws -> UpdateInfo? {
+        UpdateInfo(source: .sparkle, newestShortVersion: "2.0.0")
+    }
+}
+
 private struct DeadlineSource: UpdateSource {
     static var kind: SourceKind { .cask }
 
@@ -94,6 +111,21 @@ struct EngineConcurrencyTests {
             #expect(checks[index].verdict == "unknown")
             #expect(checks[index].failures.isEmpty)
         }
+    }
+
+    @Test func softTimeoutDoesNotBlockBatchAndRecordsSource() async {
+        let engine = UpdateCheckEngine(
+            sources: [SoftSlowSource(), SoftFastSource()],
+            sourceTimeout: 0.1)
+        let started = Date()
+        let check = await engine.check(app: app("Soft"))
+
+        let elapsed = Date().timeIntervalSince(started)
+        #expect(elapsed < 1.5)
+        #expect(check.softTimedOutSources == [.cask])
+        #expect(check.failures.contains { $0.kind == .cask && $0.message.contains("soft timeout") })
+        #expect(check.resolved?.source == .sparkle)
+        #expect(check.resolved?.newestShortVersion == "2.0.0")
     }
 
     @Test func zeroDeadlineReturnsAllTimedOutWithoutCallingSources() async {

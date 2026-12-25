@@ -195,31 +195,57 @@ public struct ElectronSource: UpdateSource, Sendable {
         guard let ymlData = FileManager.default.contents(atPath: ymlPath) else { return nil }
 
         let config = ElectronYaml.parseAppUpdateYml(ymlData)
-        guard let provider = config.provider?.trimmingCharacters(in: .whitespaces).lowercased() else {
-            return nil // no provider key → unresolvable for the yml route (Cue.app's real shape)
+        guard let info = ElectronYaml.electronInfo(from: config) else {
+            return nil // missing/unknown provider or unresolvable provider fields
+        }
+        let providerNote = Self.providerDetail(info)
+
+        if info.provider == .github {
+            guard var claim = await claimFromGithubProvider(owner: info.owner, repo: info.repo) else {
+                return nil
+            }
+            claim.sourceDetail = Self.appendingDetail(claim.sourceDetail, providerNote)
+            return claim
         }
 
-        if provider == "github" {
-            return await claimFromGithubProvider(owner: config.owner, repo: config.repo)
-        }
-
-        // Generic-style provider with a plain base url. HTTPS-only floor
-        // (LOCKED decision 6): plain-http bases (the real localhost dev shape)
-        // and url-less providers (s3/custom) never join here.
-        guard var base = config.url?.trimmingCharacters(in: .whitespaces), !base.isEmpty,
-              let baseURL = URL(string: base), baseURL.scheme?.lowercased() == "https" else {
-            return nil
-        }
+        // Provider-specific base URL (generic/custom/keygen/squirrelServer url,
+        // s3 bucket/endpoint, spaces name/endpoint). HTTPS-only floor (LOCKED
+        // decision 6): plain-http bases never join here.
+        guard let baseURL = info.updateURL else { return nil }
+        var base = baseURL.absoluteString
         if !base.hasSuffix("/") { base += "/" }
-        for variant in Self.feedVariants {
+        var variants = Self.feedVariants
+        if let channel = info.channel, !channel.isEmpty,
+           channel.lowercased() != "latest", channel.lowercased() != "default" {
+            let channelVariant = "latest-mac-\(channel).yml"
+            if !variants.contains(channelVariant) { variants.insert(channelVariant, at: 0) }
+        }
+        for variant in variants {
             guard let ymlURL = URL(string: base + variant) else { continue }
             guard let body = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
                 continue
             }
             let latest = ElectronYaml.parseLatestMacYml(body)
-            if let claim = claim(from: latest, ymlOrigin: ymlURL) { return claim }
+            if let claim = claim(from: latest, ymlOrigin: ymlURL, extraDetail: providerNote) {
+                return claim
+            }
         }
         return nil
+    }
+
+    private static func providerDetail(_ info: ElectronInfo) -> String {
+        var parts = ["electron provider: \(info.provider.rawValue)"]
+        if let channel = info.channel, !channel.isEmpty { parts.append("channel: \(channel)") }
+        if let cache = info.updaterCacheDirName, !cache.isEmpty { parts.append("cache: \(cache)") }
+        if !info.supportsAutoUpdate { parts.append("auto-update unsupported") }
+        return parts.joined(separator: "; ")
+    }
+
+    private static func appendingDetail(_ existing: String?, _ extra: String) -> String {
+        let base = existing ?? ""
+        if extra.isEmpty { return base }
+        if base.isEmpty { return extra }
+        return base + "; " + extra
     }
 
     private func claimFromGithubProvider(owner: String?, repo: String?) async -> UpdateInfo? {
@@ -332,7 +358,8 @@ public struct ElectronSource: UpdateSource, Sendable {
         releaseNotesURL: URL? = nil,
         isPrerelease: Bool? = nil,
         gitHubOwner: String? = nil,
-        gitHubRepo: String? = nil
+        gitHubRepo: String? = nil,
+        extraDetail: String? = nil
     ) -> UpdateInfo? {
         guard let version = Self.clean(latest.version) else { return nil }
         // First files[] entry with a usable url (document-order pick; the
@@ -365,9 +392,11 @@ public struct ElectronSource: UpdateSource, Sendable {
             confidence: .medium,
             // Verbatim honesty note required by the lane brief (split into
             // parts to keep every source line lint-clean):
-            sourceDetail: Self.claimDetail(
-                provenance: "electron-builder metadata from \(origin);",
-                integrityClause: "only SHA-512 published upstream —")
+            sourceDetail: Self.appendingDetail(
+                Self.claimDetail(
+                    provenance: "electron-builder metadata from \(origin);",
+                    integrityClause: "only SHA-512 published upstream —"),
+                extraDetail ?? "")
         )
     }
 

@@ -182,6 +182,10 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
     /// payload was written before this field existed (legacy JSON decodes to nil).
     /// INFORMATION-ONLY: v1 installs full artifacts, never deltas — see `SparkleDelta`.
     public var sparkleDeltas: [SparkleDelta]?
+    /// Sparkle `sparkle:phasedRolloutInterval` (days) when the appcast declares one.
+    public var sparklePhasedRolloutInterval: Int?
+    /// Sparkle `sparkle:installationType` enclosure attribute (e.g. "application", "package").
+    public var sparkleInstallationType: String?
 
     public init(
         source: SourceKind,
@@ -222,7 +226,9 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
         confidence: UpdateConfidence = .medium,
         sourceDetail: String? = nil,
         sparkleDeltas: [SparkleDelta]? = nil,
-        caskInstallTarget: String? = nil
+        caskInstallTarget: String? = nil,
+        sparklePhasedRolloutInterval: Int? = nil,
+        sparkleInstallationType: String? = nil
     ) {
         self.source = source
         self.newestShortVersion = newestShortVersion
@@ -263,5 +269,7 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
         self.sourceDetail = sourceDetail
         self.sparkleDeltas = sparkleDeltas
         self.caskInstallTarget = caskInstallTarget
+        self.sparklePhasedRolloutInterval = sparklePhasedRolloutInterval
+        self.sparkleInstallationType = sparkleInstallationType
     }
 }
