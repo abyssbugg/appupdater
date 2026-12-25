@@ -1,6 +1,15 @@
 <?xml version="1.0" standalone="yes"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
     <channel>
+        <item>
+            <title>Version 0.2.0</title>
+            <pubDate>Fri, 25 Dec 2026 05:57:47 -0600</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/abyssbugg/appupdater/releases/download/v0.2.0/AppUpdater-0.2.0.zip" length="5607496" type="application/octet-stream" sparkle:edSignature="YAtjz/D6BAVcseH/gR2he9h0WRHreX38+i0yG8g8Va/UfeJrMs+vtz8nXIz7D8qw0M4YeZmC0t9LswtQELWLDg=="/>
+        </item>
         <title>AppUpdater</title>
         <link>https://github.com/abyssbugg/appupdater</link>
         <description>AppUpdater release feed — items install only when their EdDSA signature verifies against the public key embedded in the app.</description>
