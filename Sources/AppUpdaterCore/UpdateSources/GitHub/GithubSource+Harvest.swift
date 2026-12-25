@@ -53,9 +53,9 @@ extension GithubSource {
             .appendingPathComponent(executableName)
         let resolvedBundle = bundleURL.resolvingSymlinksInPath().path
         let resolvedExecutable = executableURL.resolvingSymlinksInPath().path
-        if resolvedExecutable.hasPrefix(resolvedBundle),
+        if resolvedExecutable.hasPrefix(resolvedBundle + "/"),
            let data = try? Data(contentsOf: executableURL, options: .mappedIfSafe) {
-            datas.append(data)
+            datas.append(Data(data.prefix(512 * 1024 * 1024)))
         }
         let vendorTokens = CaskMatching.tokens(from: bundleIdentifier)
         let appTokens = CaskMatching.tokens(from: appName)
