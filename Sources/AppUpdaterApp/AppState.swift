@@ -238,6 +238,7 @@ final class AppState: ObservableObject {
     let communityCache: CommunityVersionCache
     let homebrewService: HomebrewPackageService
     let systemUpdateService: SystemUpdateService
+    let sparkleTrigger = SparkleTriggerCoordinator()
     @Published var homebrewSnapshot: HomebrewPackagesSnapshot?
     @Published var homebrewCheckedAt: Date?
     @Published var homebrewLoading = false

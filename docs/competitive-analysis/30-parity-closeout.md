@@ -183,14 +183,33 @@ Remaining honest differences after this pass:
 - Live counts differ because AppUpdater surfaces real Vendor API / fresh Electron / MAS data and fresh Homebrew outdated data that Updatest does not have.
 - Homebrew adoption of manual-installer casks still uses the generic confirmation copy rather than Updatest's extra "installs with its own installer" warning.
 
+
+
+## Sixth pass (2026-12-24 — closing the remaining feasible differences)
+
+The owner asked to implement the remaining honest differences. Everything feasible without copying a proprietary service or hiding real updates was implemented:
+
+- **Sparkle triggering for other apps**: new `SparkleTriggerCoordinator` (app target, links the embedded Sparkle 2 framework) loads the target app bundle, verifies `Contents/Frameworks/Sparkle.framework` exists, creates `SPUUpdater` with the target app as both host and application bundle plus `SPUStandardUserDriver`, starts it, and calls `checkForUpdates()`. It reports Updatest's messages (`Starting Sparkle update for …`, `Sparkle update timed out for …`, `Sparkle framework not found in application bundle`, `Failed to trigger Sparkle update`) and times out after 120s. It is click-driven only: wired to the managed-updater action (now "Trigger Sparkle Update"), the detail/row More menus, and the Update path for Sparkle-only apps that cannot use the in-app EdDSA chain; queued Sparkle-only items are handled by the queue worker. Apps with an EdDSA-verified in-app install still use the verified chain by default, with Sparkle triggering available as an explicit action.
+- **Battery policy parity**: `SchedulePolicy` gains `pauseChecksOnBattery` (default **false**, matching Updatest's scheduled checks running on battery). `ScheduleEngine` uses `pauseChecksOnBattery`; the auto-apply safety gate keeps using `skipOnBattery` (default **true**), so MacUpdater's battery exclusion gate remains intact for auto-apply. The schedule settings toggle now controls `pauseChecksOnBattery`; General settings preserves both fields; the footer only says "automatic checks paused on battery" when the user opts in. Tests cover the default-on-battery fire and legacy JSON decode.
+- **Manual-installer cask adoption copy**: shared `AppState.adoptionConfirmationMessage(for:)` appends Updatest's warning — "<App> installs with its own installer. Unadopt it to stop Homebrew managing it." — when the matched cask has `hasManualInstaller`; all four adoption confirmation dialogs and the detail adoption card use it.
+- **Proprietary Updatest Network / license management**: intentionally **not** replicated. It is a proprietary paid service; copying its client/license protocol or data would violate the project's locked public-source/no-proprietary-service boundary. The optional serverless community feed remains available (off by default) as the honest substitute.
+- **Live counts**: not a defect to "fix". AppUpdater surfaces real Vendor API, fresh Electron, MAS, and Homebrew outdated data that Updatest does not have; suppressing those real updates to match Updatest's count would be dishonest. The counts remain honestly different.
+
+Verification from this pass:
+
+- `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-final-pass3.log`; includes the new battery default test and Sparkle action-title assertion).
+- `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-final-pass4.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-final3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- Live launch verified on the final build: Apps list opens; footer shows `just now, next check due` (no battery pause by default); selecting AdGuard (Sparkle source) shows the managed-updater card and the detail More menu contains `Trigger Sparkle Update` (`/tmp/final6-apps.png`). The Sparkle trigger itself was not clicked against a real app to avoid updating installed apps without approval; battery default and adoption copy are covered by tests/build.
+
 ## Honest readiness
 
 | Area | Readiness |
 |---|---|
-| Core update engine, installer, verification, backups, rollback, scheduler | ~98% |
+| Core update engine, installer, verification, backups, rollback, scheduler | ~99% |
 | Updatest feature parity (UI + core services) | ~99% |
 | UI/UX parity (main window, tables, detail, Packages, System, Search, Settings, menu bar, Dock, inline console) | ~99% |
-| Preference wiring depth | ~97% |
+| Preference wiring depth | ~98% |
 | Proprietary Updatest Network / license management | 0% by design (not replicated; optional serverless community feed instead) |
 
-**Overall: ~99% production-ready.** Not 100%: the remaining gaps are the proprietary Updatest Network/license service (intentionally not replicated), Sparkle triggering for other apps (not implemented — locked safety boundary keeps installs click-driven and staged), battery-skip policy difference (MacUpdater safety gate pauses scheduled checks on battery; Updatest does not), and honest data differences (Community 0 vs Updatest Network 62; our app surfaces real Vendor API / fresh Electron / MAS / Homebrew outdated data that Updatest does not). The inline console, per-app Show Updates Like This menu, batch sudo package Update All, App Management permission enforcement, Add Source sheet, serialized update queue, per-domain temporary ignores, receipt-enriched cask matching, Homebrew self-update tracking, system per-version skips, and Apple catalog release notes are now implemented. The app is built, signed (ad-hoc), launched, and visually verified on the main screens; the parity work is committed and pushed for review.
+**Overall: ~99% production-ready.** Not 100%: the remaining gaps are the proprietary Updatest Network/license service (intentionally not replicated — a proprietary paid service, not public data), and honest data differences (Community 0 vs Updatest Network 62; our app surfaces real Vendor API / fresh Electron / MAS / Homebrew outdated data that Updatest does not). Sparkle triggering for other apps is now implemented as a click-driven action; scheduled checks now run on battery by default while auto-apply keeps its battery safety gate; manual-installer cask adoption now carries Updatest's warning copy. The inline console, per-app Show Updates Like This menu, batch sudo package Update All, App Management permission enforcement, Add Source sheet, serialized update queue, per-domain temporary ignores, receipt-enriched cask matching, Homebrew self-update tracking, system per-version skips, and Apple catalog release notes are implemented. The app is built, signed (ad-hoc), launched, and visually verified on the main screens; the parity work is committed and pushed for review.

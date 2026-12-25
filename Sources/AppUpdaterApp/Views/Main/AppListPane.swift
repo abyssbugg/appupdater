@@ -307,12 +307,7 @@ struct AppListPane: View {
             }
             Button("Cancel", role: .cancel) { confirmAdoptRow = nil }
         } message: {
-            Text("Homebrew has a cask for " + (confirmAdoptRow?.app.name ?? "this app")
-                + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.\n\n"
-                + "Adopting won't install " + (confirmAdoptRow?.app.name ?? "the app")
-                + ". Update first to get it now.\n\n"
-                + "Make sure this is the cask for " + (confirmAdoptRow?.app.name ?? "this app")
-                + ", or adopting may fail or install a second copy.")
+            Text(appState.adoptionConfirmationMessage(for: confirmAdoptRow))
         }
     }
 
@@ -660,11 +655,7 @@ struct AppTableRow: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Homebrew has a cask for " + row.app.name
-                + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.\n\n"
-                + "Adopting won't install " + row.app.name + ". Update first to get it now.\n\n"
-                + "Make sure this is the cask for " + row.app.name
-                + ", or adopting may fail or install a second copy.")
+            Text(appState.adoptionConfirmationMessage(for: row))
         }
     }
 

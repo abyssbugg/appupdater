@@ -142,7 +142,7 @@ public enum ManagedUpdaterDetector {
                 return ManagedUpdaterInfo(
                     kind: .sparkle,
                     displayName: "Sparkle",
-                    actionTitle: "Open App to Update",
+                    actionTitle: "Trigger Sparkle Update",
                     actionURL: URL(fileURLWithPath: app.path),
                     note: "The app updates itself through Sparkle.",
                     bundleIdentifier: app.bundleIdentifier)
@@ -170,7 +170,7 @@ public enum ManagedUpdaterDetector {
             return ManagedUpdaterInfo(
                 kind: .sparkle,
                 displayName: "Sparkle",
-                actionTitle: "Open App to Update",
+                actionTitle: "Trigger Sparkle Update",
                 actionURL: URL(fileURLWithPath: app.path),
                 note: "The app declares a Sparkle update feed.",
                 bundleIdentifier: app.bundleIdentifier)

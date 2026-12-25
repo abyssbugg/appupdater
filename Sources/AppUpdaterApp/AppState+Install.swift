@@ -74,6 +74,15 @@ extension AppState {
     /// idle; otherwise enqueues so the update starts once the updates ahead
     /// of it finish.
     func requestInstall(bundleID: String) async {
+        if let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }),
+           isSparkleManagedUpdate(row), !row.canUpdateInApp {
+            if installInFlightBundleID == nil && updateQueueTask == nil {
+                await triggerSparkleUpdate(for: row)
+            } else {
+                enqueueInstall(bundleID: bundleID)
+            }
+            return
+        }
         if installInFlightBundleID == nil && updateQueueTask == nil {
             await runInstallNow(bundleID: bundleID)
         } else {
@@ -140,8 +149,16 @@ extension AppState {
             updateQueue.markRunning(id: item.id)
             switch item.kind {
             case .app:
-                guard list.rows.contains(where: { $0.app.bundleIdentifier == item.targetID }) else {
+                guard let row = list.rows.first(where: { $0.app.bundleIdentifier == item.targetID }) else {
                     updateQueue.finish(id: item.id, state: .failed, message: "App is no longer installed")
+                    continue
+                }
+                if isSparkleManagedUpdate(row), !row.canUpdateInApp {
+                    let triggered = await triggerSparkleUpdate(for: row)
+                    updateQueue.finish(
+                        id: item.id,
+                        state: triggered ? .completed : .failed,
+                        message: triggered ? "Sparkle update triggered" : (actionError ?? "Failed to trigger Sparkle update"))
                     continue
                 }
                 await runInstallNow(bundleID: item.targetID)

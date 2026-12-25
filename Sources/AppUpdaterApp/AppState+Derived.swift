@@ -29,6 +29,7 @@ extension AppState {
     func canUpdate(_ row: AppRow) -> Bool {
         guard preferences.hasAppManagementPermission else { return false }
         if row.canUpdateInApp { return true }
+        if isSparkleManagedUpdate(row) { return true }
         guard row.updateAvailable, !row.app.isMacAppStore else { return false }
         if let cask = installedHomebrewCask(for: row), cask.isOutdated { return true }
         return false

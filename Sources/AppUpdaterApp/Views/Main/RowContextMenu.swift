@@ -167,6 +167,11 @@ struct RowContextMenu: View {
                     Task { await appState.updateViaMAS(row: row) }
                 }
             }
+            if appState.isSparkleManagedUpdate(row) {
+                Button("Trigger Sparkle Update") {
+                    Task { await appState.triggerSparkleUpdate(for: row) }
+                }
+            }
             if appState.managedUpdater(for: row) != nil {
                 Button("Open Managed Updater") {
                     appState.openManagedUpdater(for: row)
@@ -220,11 +225,7 @@ struct RowContextMenu: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Homebrew has a cask for " + row.app.name
-                + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.\n\n"
-                + "Adopting won't install " + row.app.name + ". Update first to get it now.\n\n"
-                + "Make sure this is the cask for " + row.app.name
-                + ", or adopting may fail or install a second copy.")
+            Text(appState.adoptionConfirmationMessage(for: row))
         }
     }
 }

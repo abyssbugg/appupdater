@@ -495,6 +495,28 @@ extension AppState {
         installedHomebrewCask(for: row) != nil
     }
 
+    /// True when the matched cask only ships an installer the user runs
+    /// themselves (Updatest's manual-installer warning).
+    func isManualInstallerCask(for row: AppRow) -> Bool {
+        if installedHomebrewCask(for: row)?.hasManualInstaller == true { return true }
+        return row.check?.candidates.contains { $0.hasManualInstaller == true } == true
+    }
+
+    /// Shared adoption confirmation copy, including Updatest's manual-installer
+    /// warning when the cask installs with its own installer.
+    func adoptionConfirmationMessage(for row: AppRow?) -> String {
+        let name = row?.app.name ?? "this app"
+        var message = "Homebrew has a cask for " + name
+            + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.\n\n"
+            + "Adopting won't install " + name + ". Update first to get it now.\n\n"
+            + "Make sure this is the cask for " + name
+            + ", or adopting may fail or install a second copy."
+        if let row, isManualInstallerCask(for: row) {
+            message += "\n\n" + name + " installs with its own installer. Unadopt it to stop Homebrew managing it."
+        }
+        return message
+    }
+
     /// A non-Homebrew app that a cask can adopt (Updatest's Adopt... pill).
     func isAdoptable(_ row: AppRow) -> Bool {
         row.isAdoptable && !isInstalledViaHomebrew(row)
@@ -665,8 +687,35 @@ extension AppState {
         }
     }
 
+    /// True when the row's update comes from the app's own Sparkle feed.
+    func isSparkleManagedUpdate(_ row: AppRow) -> Bool {
+        guard row.updateAvailable, row.app.sparkleFeedURL != nil else { return false }
+        if row.check?.resolved?.source == .sparkle { return true }
+        return managedUpdater(for: row)?.kind == .sparkle
+    }
+
+    /// Triggers the target app's own Sparkle updater (click-driven only).
+    @discardableResult
+    func triggerSparkleUpdate(for row: AppRow) async -> Bool {
+        setActionError(nil)
+        do {
+            try sparkleTrigger.trigger(appURL: URL(fileURLWithPath: row.app.path))
+            lastActionMessage = "Started Sparkle update for " + row.app.name + "."
+            return true
+        } catch {
+            let message = error.localizedDescription
+            lastActionMessage = message
+            setActionError(message)
+            return false
+        }
+    }
+
     func openManagedUpdater(for row: AppRow) {
         guard let info = managedUpdater(for: row), let url = info.actionURL else { return }
+        if info.kind == .sparkle {
+            Task { await triggerSparkleUpdate(for: row) }
+            return
+        }
         if url.isFileURL {
             openApp(path: url.path)
         } else {

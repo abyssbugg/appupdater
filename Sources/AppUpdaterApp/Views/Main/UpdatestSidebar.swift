@@ -207,7 +207,7 @@ struct UpdatestFooter: View {
         let next = (lastFire ?? last).addingTimeInterval(TimeInterval(policy.intervalMinutes * 60))
         if next > now { return (primary, ", next " + RelativeText.string(for: next, relativeTo: now)) }
         let probe = ScheduleEngine(fire: { _ in 0 })
-        if policy.skipOnBattery && probe.isOnBattery() { return (primary, ", automatic checks paused on battery") }
+        if policy.pauseChecksOnBattery && probe.isOnBattery() { return (primary, ", automatic checks paused on battery") }
         if policy.deferWhenOffline && !probe.isOnline() { return (primary, ", waiting for network") }
         return (primary, ", next check due")
     }

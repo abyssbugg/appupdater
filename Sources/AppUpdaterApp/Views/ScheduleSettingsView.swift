@@ -9,7 +9,7 @@ struct ScheduleSettingsView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var draftMinutes = 240
-    @State private var draftSkipOnBattery = true
+    @State private var draftPauseChecksOnBattery = false
     @State private var draftCatchUp = true
     @State private var draftDeferOffline = false
     @State private var draftWindowEnabled = false
@@ -38,7 +38,7 @@ struct ScheduleSettingsView: View {
                             Text(choice.label).tag(choice.minutes)
                         }
                     }
-                    Toggle("Skip while on battery power", isOn: $draftSkipOnBattery)
+                    Toggle("Pause scheduled checks while on battery power", isOn: $draftPauseChecksOnBattery)
                     Toggle("Catch up a missed check on wake", isOn: $draftCatchUp)
                     Toggle("Defer checks while offline", isOn: $draftDeferOffline)
                     Toggle("Only check during an active window", isOn: $draftWindowEnabled)
@@ -133,7 +133,8 @@ struct ScheduleSettingsView: View {
                         await appState.applyPolicy(
                             SchedulePolicy(
                                 intervalMinutes: draftMinutes,
-                                skipOnBattery: draftSkipOnBattery,
+                                skipOnBattery: appState.schedule.policy.skipOnBattery,
+                                pauseChecksOnBattery: draftPauseChecksOnBattery,
                                 onWakeCatchUp: draftCatchUp,
                                 deferWhenOffline: draftDeferOffline,
                                 activeWindowStartMinute: draftWindowEnabled ? startMinutes : nil,
@@ -185,7 +186,7 @@ struct ScheduleSettingsView: View {
                 .min(by: { abs($0.minutes - loaded) < abs($1.minutes - loaded) })?
                 .minutes ?? 240
         }
-        draftSkipOnBattery = policy.skipOnBattery
+        draftPauseChecksOnBattery = policy.pauseChecksOnBattery
         draftCatchUp = policy.onWakeCatchUp
         draftDeferOffline = policy.deferWhenOffline
         if let start = policy.activeWindowStartMinute,

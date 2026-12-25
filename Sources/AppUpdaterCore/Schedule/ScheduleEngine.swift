@@ -44,7 +44,7 @@ import SystemConfiguration
 ///   (coordinator fix, Phase 4 — live evidence: a fresh launch recorded a
 ///   phantom "wake catch-up" for a slot that was never missed).
 /// - **Battery skip reschedules at the same interval:** a due fire while
-///   `skipOnBattery && isOnBattery()` is DEFERRED — no fire, no state record (state
+///   `pauseChecksOnBattery && isOnBattery()` is DEFERRED — no fire, no state record (state
 ///   describes fires, not skips — nothing is recorded, honestly), and the loop
 ///   re-arms at the first strictly-future grid point: an interval after the
 ///   skipped slot (or further, after a long oversleep). Battery policy also
@@ -112,7 +112,7 @@ public struct ScheduleEngine: Sendable {
     /// the one suspension point that honors cancellation.
     public let sleep: @Sendable (Duration) async throws -> Void
 
-    /// Power-source probe: `true` ⇔ on battery (per the skipOnBattery policy).
+    /// Power-source probe: `true` ⇔ on battery (per the pauseChecksOnBattery policy).
     public let isOnBattery: @Sendable () -> Bool
 
     /// Network-path probe: `true` ⇔ a network path is currently reachable (per
@@ -385,7 +385,7 @@ public struct ScheduleEngine: Sendable {
             }
 
             if dueAt <= now {
-                if policy.skipOnBattery && isOnBattery() {
+                if policy.pauseChecksOnBattery && isOnBattery() {
                     slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: now)
                     continue
                 }
@@ -434,7 +434,7 @@ public struct ScheduleEngine: Sendable {
 
             let wokeAt = clock()
             guard wokeAt >= dueAt else { continue }
-            if policy.skipOnBattery && isOnBattery() {
+            if policy.pauseChecksOnBattery && isOnBattery() {
                 slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: wokeAt)
                 continue
             }

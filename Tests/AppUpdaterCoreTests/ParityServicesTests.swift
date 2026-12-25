@@ -415,6 +415,7 @@ import Foundation
         let sparkle = makeApp(bundleID: "com.example.sparkle", name: "Sparkle App")
         let sparkleInfo = ManagedUpdaterDetector.detect(app: sparkle, update: UpdateInfo(source: .sparkle, newestShortVersion: "2.0"))
         #expect(sparkleInfo?.kind == .sparkle)
+        #expect(sparkleInfo?.actionTitle == "Trigger Sparkle Update")
     }
 
     // MARK: - CommunityVersionSource

@@ -86,6 +86,7 @@ struct SettingsGeneralView: View {
                                 await appState.applyPolicy(SchedulePolicy(
                                     intervalMinutes: appState.preferences.autoRefreshIntervalMinutes,
                                     skipOnBattery: policy.skipOnBattery,
+                                    pauseChecksOnBattery: policy.pauseChecksOnBattery,
                                     onWakeCatchUp: policy.onWakeCatchUp,
                                     deferWhenOffline: policy.deferWhenOffline,
                                     activeWindowStartMinute: policy.activeWindowStartMinute,

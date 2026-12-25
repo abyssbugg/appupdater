@@ -211,7 +211,7 @@ struct ScheduleEngineTests {
         harness.setBattery(true)
         let run = await runEngine(
             harness,
-            policy: SchedulePolicy(intervalMinutes: 60, skipOnBattery: true, onWakeCatchUp: true),
+            policy: SchedulePolicy(intervalMinutes: 60, skipOnBattery: true, pauseChecksOnBattery: true, onWakeCatchUp: true),
             state: ScheduleState(lastFireAt: Self.epoch.addingTimeInterval(-45 * Self.minute))
         )
         defer { run.cancelIteration() }
@@ -247,7 +247,7 @@ struct ScheduleEngineTests {
         harness.setBattery(true)
         let run = await runEngine(
             harness,
-            policy: SchedulePolicy(intervalMinutes: 60, skipOnBattery: true, onWakeCatchUp: true),
+            policy: SchedulePolicy(intervalMinutes: 60, skipOnBattery: true, pauseChecksOnBattery: true, onWakeCatchUp: true),
             state: ScheduleState(lastFireAt: Self.epoch.addingTimeInterval(-30 * Self.minute))
         )
         defer { run.cancelIteration() }
@@ -838,5 +838,23 @@ struct ScheduleEngineTests {
             try? await Task.sleep(nanoseconds: 2_000_000)
         }
         return true
+    }
+}
+
+extension ScheduleEngineTests {
+    /// Updatest parity: scheduled checks run on battery by default; only the
+    /// explicit pauseChecksOnBattery opt-in defers them. Auto-apply keeps its
+    /// separate skipOnBattery gate.
+    @Test func defaultPolicyRunsScheduledChecksOnBattery() async throws {
+        let harness = Harness()
+        harness.setBattery(true)
+        let run = await runEngine(
+            harness,
+            policy: SchedulePolicy(intervalMinutes: 60, onWakeCatchUp: true),
+            state: ScheduleState(lastFireAt: Self.epoch.addingTimeInterval(-45 * Self.minute))
+        )
+        defer { run.cancelIteration() }
+        await step(harness, 60)
+        #expect(await waitUntil(harness.fireCount == 1))
     }
 }
