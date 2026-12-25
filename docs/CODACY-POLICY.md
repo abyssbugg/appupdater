@@ -9,10 +9,13 @@
 ## 1. Policy source of truth
 
 - `.swiftlint.yml` + `docs/RELEASE-PLUMBING.md §3`: style rules are
-  **warnings**; `force_cast` / `force_try` are **errors** in shipping code
-  with Tests excluded; `force_unwrapping` is an **error** in shipping code
-  and Tests (test-fixture hits are queued for root-cause source fixes, not
-  config tricks); style warnings stay visible, never hidden.
+  **warnings** up to their configured error thresholds (`line_length` >240,
+  `cyclomatic_complexity` >50, `function_body_length` >400,
+  `type_body_length` >600 are errors); `force_cast` / `force_try` are
+  **errors** in shipping code with Tests excluded; `force_unwrapping` is an
+  **error** in shipping code and Tests (test-fixture hits are queued for
+  root-cause source fixes, not config tricks); style warnings stay visible,
+  never hidden.
 - The repo's own gate is `swiftlint lint` (0 error-severity hits) plus CI.
   Codacy is a secondary dashboard, not the source of truth for Swift lint.
 
@@ -144,7 +147,7 @@ follow-up should either adjust the policy wording or add a lint wrapper.
 
 ## 7. Verification
 
-Full standing gate run on this branch (2026-12-25):
+Build, test, lint, and release-artifact checks run on this branch (2026-12-25):
 
 - `swift build` — exit 0.
 - `swift test` — 1115 tests / 106 suites passed.
@@ -158,3 +161,6 @@ Full standing gate run on this branch (2026-12-25):
   Codacy configuration file".
 - `python3 -m json.tool .codacy/codacy.config.json` — parses.
 - `git diff --name-only` — no `.swift` files changed.
+
+This is a docs/config-only change; the launch, CLI, and Sparkle verification
+lines were not re-run because no runtime code changed.
