@@ -782,4 +782,43 @@ struct GithubSourceTests {
         #expect(GithubSource.repoRefs(
             fromBundlePath: wrapper.path, appName: "Wrapper", bundleIdentifier: "com.anthropic.wrapper").isEmpty)
     }
+
+    @Test func bundleScanRejectsSiblingPrefixEscape() throws {
+        let root = makeTempDirectory()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sibling = root.appendingPathComponent("Foo.app-secrets", isDirectory: true)
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        try "https://github.com/example/foo-releases".write(
+            to: sibling.appendingPathComponent("evil"), atomically: true, encoding: .utf8)
+
+        let app = root.appendingPathComponent("Foo.app", isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let macOS = contents.appendingPathComponent("MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>CFBundleIdentifier</key><string>com.example.foo</string>
+        <key>CFBundleName</key><string>Foo</string>
+        <key>CFBundleExecutable</key><string>../../../Foo.app-secrets/evil</string>
+        </dict></plist>
+        """
+        try plist.write(to: contents.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
+
+        #expect(GithubSource.repoRefs(
+            fromBundlePath: app.path, appName: "Foo", bundleIdentifier: "com.example.foo").isEmpty)
+    }
+
+    @Test func githubRefsDropsReferenceCutAtTruncatedEnd() {
+        let complete = Data("github.com/yetone/magpie-releases".utf8)
+        let followed = Data("github.com/yetone/magpie-releases ".utf8)
+        let cut = Data("github.com/yetone/magpie-releases-desktop".utf8)
+
+        #expect(GithubSource.githubRefs(in: complete, truncated: false).map(\.slug) == ["yetone/magpie-releases"])
+        #expect(GithubSource.githubRefs(in: followed, truncated: true).map(\.slug) == ["yetone/magpie-releases"])
+        #expect(GithubSource.githubRefs(in: cut, truncated: true).isEmpty)
+    }
 }
