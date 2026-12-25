@@ -279,10 +279,20 @@ The deep-study reconciliation (`25-updatest-deep-study.md` §19) listed 10 resid
 
 Verification from this pass:
 
-- `swift test`: **1111 tests / 105 suites passed** (`/tmp/test-maspath-full.log`).
+- `swift test`: **1115 tests / 106 suites passed** (`/tmp/test-mas2way-full2.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-residual2.log`).
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-residual.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - New test suites: `GatekeeperCheckTests`, `DMGMagicTests`, `ElectronProviderTests`, `EnvironmentStatusTests`, `UpdateCheckMetricsTests`, `NavigationStateTests`, `MASCLIPathTests`; Sparkle attribute test added to `SparkleSourceTests`, soft-timeout test added to `EngineConcurrencyTests`.
+
+## Thirteenth pass (2026-12-25 — MAS CLI two-way flow)
+
+The owner clarified Updatest's MAS CLI behavior goes two ways: sometimes it runs the command directly in Terminal (which then pops out for the administrator password), and sometimes it asks the owner to copy and run the command. Implemented the same two-way flow:
+
+- **`MASUpdatePlanner`** (pure, tested): `.runInTerminal(command:)` when `suppressTerminalAlert` is on, `.confirm(command:)` when terminal alerts are enabled, `.openAppStore(id:)` when terminal options are off or `mas` is missing, `.unavailable` without an App Store ID.
+- **Direct run**: `runInTerminal` opens the configured terminal and runs `mas upgrade <id>`; Terminal.app executes immediately and prompts for the password, iTerm2 types the command for review.
+- **Copy path**: the confirmation dialog offers **Run in Terminal** or **Copy Command**; Copy stages the exact command on the clipboard and shows it in the detail pane (`lastInstallBundleID` now set for MAS commands).
+- **Settings captions** explain the two-way behavior; `suppressTerminalAlert` is now actually wired (it was previously stored but unused).
+- **Tests**: `MASUpdatePlannerTests` (4 cases) + `MASCLIPathTests` (2 cases).
 
 ## Honest readiness
 

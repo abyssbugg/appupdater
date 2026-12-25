@@ -17,7 +17,9 @@ struct SettingsInstallationView: View {
                     Toggle("Enable in-app updates", isOn: appState.prefBinding(\.enableInAppUpdates))
                     Toggle("Use brew upgrade --force", isOn: appState.prefBinding(\.useBrewForceUpgrade))
                     Toggle("Show App Store options for Terminal", isOn: appState.prefBinding(\.showAppStoreOptionsForTerminal))
-                    Text("Adds options to update App Store apps in Terminal with mas, one app at a time. Update All leaves them out.")
+                    Text("Adds options to update App Store apps in Terminal with mas, one app at a time. "
+                        + "Update All leaves them out. With terminal alerts suppressed, AppUpdater opens "
+                        + "Terminal and runs the command directly; otherwise you choose Run in Terminal or Copy Command.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Picker("Default terminal", selection: appState.prefBinding(\.defaultTerminalBundleID)) {

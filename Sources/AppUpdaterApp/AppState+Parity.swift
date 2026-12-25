@@ -433,9 +433,10 @@ extension AppState {
         pasteboard.setString(text, forType: .string)
     }
 
-    func stageCommand(_ command: String) {
+    func stageCommand(_ command: String, bundleID: String? = nil) {
         copyToPasteboard(command)
         lastInstallCommand = command
+        if let bundleID { lastInstallBundleID = bundleID }
         lastActionMessage = "Command copied to clipboard. Run it in Terminal."
     }
 
@@ -449,7 +450,9 @@ extension AppState {
             configuration: NSWorkspace.OpenConfiguration())
     }
 
-    func runInTerminal(_ command: String) {
+    func runInTerminal(_ command: String, bundleID: String? = nil) {
+        lastInstallCommand = command
+        if let bundleID { lastInstallBundleID = bundleID }
         if let error = terminalTypingError(for: command) {
             setActionError(error)
         } else {
@@ -630,7 +633,7 @@ extension AppState {
             caskToken: caskToken(for: row),
             appStoreID: appStoreID(for: row),
             masPath: preferences.customMasPath)
-        stageCommand(action.command ?? "")
+        stageCommand(action.command ?? "", bundleID: row.app.bundleIdentifier)
         lastActionMessage = action.note
     }
 
@@ -677,15 +680,29 @@ extension AppState {
     }
 
     func updateViaMAS(row: AppRow) async {
-        guard let id = appStoreID(for: row) else {
+        let id = appStoreID(for: row)
+        let mas = AppActionPlanner.masCLIPath(customPath: preferences.customMasPath)
+        let mode = MASUpdatePlanner.plan(
+            appStoreID: id,
+            masPath: mas,
+            showTerminalOptions: preferences.showAppStoreOptionsForTerminal,
+            suppressTerminalAlert: preferences.suppressTerminalAlert)
+        switch mode {
+        case .runInTerminal(let command):
+            runInTerminal(command, bundleID: row.app.bundleIdentifier)
+        case .confirm(let command):
+            pendingTerminalAction = PendingTerminalAction(
+                title: "Update " + row.app.name + " via Terminal?",
+                message: "This will open Terminal and run the update command. If it needs your administrator password, Terminal will ask for it. You can also copy the command and run it yourself.",
+                command: command,
+                bundleID: row.app.bundleIdentifier,
+                appName: row.app.name)
+        case .openAppStore(let id):
+            if let url = URL(string: "macappstore://apps.apple.com/app/id" + String(id)) {
+                openURL(url)
+            }
+        case .unavailable:
             lastActionMessage = "No App Store ID is known for this app."
-            return
-        }
-        if preferences.showAppStoreOptionsForTerminal,
-           let mas = AppActionPlanner.masCLIPath(customPath: preferences.customMasPath) {
-            stageCommand(mas + " upgrade " + String(id))
-        } else if let url = URL(string: "macappstore://apps.apple.com/app/id" + String(id)) {
-            openURL(url)
         }
     }
 
@@ -836,4 +853,15 @@ extension AppState {
             setActionError("rule cleanup failed — \(error)")
         }
     }
+}
+
+
+/// A MAS/terminal command awaiting the owner's Run-in-Terminal vs Copy choice.
+struct PendingTerminalAction: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let command: String
+    let bundleID: String?
+    let appName: String?
 }

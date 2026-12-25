@@ -94,6 +94,7 @@ final class AppState: ObservableObject {
     /// never runs it.
     @Published var lastInstallCommand: String?
     @Published var lastInstallPackageID: String?
+    @Published var pendingTerminalAction: PendingTerminalAction?
 
     /// The bundle the staged command belongs to (replaces string-matching the
     /// command text, which broke for app names containing spaces).

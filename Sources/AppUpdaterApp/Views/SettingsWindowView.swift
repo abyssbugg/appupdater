@@ -691,7 +691,9 @@ private struct SettingsInstallationTab: View {
                     .toggleStyle(.checkbox)
                     .font(.system(size: 13))
                     .foregroundStyle(UpdatestTheme.primaryText)
-                SettingsCaption(text: "Adds options to update App Store apps in Terminal, one app at a time. Update All leaves them out.")
+                SettingsCaption(text: "Adds options to update App Store apps in Terminal, one app at a time. "
+                    + "Update All leaves them out. With terminal alerts suppressed, AppUpdater opens "
+                    + "Terminal and runs the command directly; otherwise you choose Run in Terminal or Copy Command.")
                 SettingsCaption(text: "mas asks for your password, and updates run in Terminal.", color: .orange)
             }
         }
@@ -960,4 +962,3 @@ private struct SettingsIgnoredTab: View {
                 .stroke(SettingsStyle.divider, lineWidth: 1))
     }
 }
-

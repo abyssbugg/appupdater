@@ -42,6 +42,29 @@ struct MainWindowView: View {
         .overlay(alignment: .top) { actionMessageBanner }
         .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $sheet) { which in sheetContent(which) }
+        .confirmationDialog(
+            appState.pendingTerminalAction?.title ?? "Update via Terminal?",
+            isPresented: Binding(
+                get: { appState.pendingTerminalAction != nil },
+                set: { if !$0 { appState.pendingTerminalAction = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let action = appState.pendingTerminalAction {
+                Button("Run in Terminal") {
+                    appState.runInTerminal(action.command, bundleID: action.bundleID)
+                    appState.pendingTerminalAction = nil
+                }
+                Button("Copy Command") {
+                    appState.stageCommand(action.command, bundleID: action.bundleID)
+                    appState.pendingTerminalAction = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { appState.pendingTerminalAction = nil }
+        } message: {
+            if let action = appState.pendingTerminalAction {
+                Text(action.message)
+            }
+        }
         .onChange(of: appState.requestedSettingsSheet) { _, requested in
             guard let requested else { return }
             sheet = requested

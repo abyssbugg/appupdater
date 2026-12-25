@@ -31,6 +31,35 @@ public struct AppActionCommand: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// How a Mac App Store update should be handled (Updatest's two-way MAS CLI
+/// behavior): run directly in Terminal (Terminal prompts for the password),
+/// confirm with Run-in-Terminal/Copy-Command choices, or fall back to the
+/// App Store when mas is unavailable/disabled.
+public enum MASUpdateMode: Equatable, Sendable {
+    case runInTerminal(command: String)
+    case confirm(command: String)
+    case openAppStore(id: Int)
+    case unavailable
+}
+
+public enum MASUpdatePlanner {
+    public static func plan(
+        appStoreID: Int?,
+        masPath: String?,
+        showTerminalOptions: Bool,
+        suppressTerminalAlert: Bool
+    ) -> MASUpdateMode {
+        guard let id = appStoreID else { return .unavailable }
+        guard showTerminalOptions,
+              let mas = masPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !mas.isEmpty else {
+            return .openAppStore(id: id)
+        }
+        let command = mas + " upgrade " + String(id)
+        return suppressTerminalAlert ? .runInTerminal(command: command) : .confirm(command: command)
+    }
+}
+
 /// Pure action/command planner for app rows (Updatest parity).
 public enum AppActionPlanner {
     public static let masPaths = ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"]
