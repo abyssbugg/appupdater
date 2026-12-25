@@ -1,0 +1,44 @@
+---
+# Codacy cloud configuration — AppUpdater
+#
+# Codacy Cloud only reads a dot-prefixed file at the repository root:
+# `.codacy.yml` or `.codacy.yaml`. The previous `codacy.yml` was not detected
+# (`codacy-analysis validate-configuration` reported "No .codacy.yaml or
+# .codacy.yml found"). This file is the repo-side policy Codacy Cloud consumes.
+#
+# Scope and limits (see docs/CODACY-POLICY.md):
+# - Codacy's SwiftLint engine reads the repo's `.swiftlint.yml` when the
+#   "Configuration file" toggle is enabled on the Codacy Code patterns page.
+#   `.swiftlint.yml` is the single source of truth for SwiftLint rules and
+#   thresholds; do not duplicate a second rule set here.
+# - Codacy assigns its own issue severities and counts them against the
+#   quality gate configured in the Codacy UI (Settings -> Gates). This file
+#   cannot change gate thresholds, enable/disable tools, or set pattern
+#   severities; those are owner actions in the Codacy UI.
+# - Exclusions below cover generated/build/workspace output only (`build/`,
+#   `.build/`, `.worktrees/`, `.swiftpm/`, `DerivedData/`). Tests,
+#   Package.resolved and docs are intentionally NOT excluded so Trivy
+#   (secrets, dependency vulnerabilities, malicious packages) and Opengrep
+#   (SAST) keep scanning them. Do not add security-relevant paths here.
+exclude_paths:
+  - "build/**"
+  - ".build/**"
+  - ".worktrees/**"
+  - ".swiftpm/**"
+  - "DerivedData/**"
+engines:
+  # SwiftLint inherits .swiftlint.yml (style = warnings; force_* = errors in
+  # shipping code). Tests are intentionally not excluded: .swiftlint.yml
+  # includes Tests and the repo policy keeps style warnings visible
+  # (docs/RELEASE-PLUMBING.md §3). Excluding Tests here would hide all
+  # test-file SwiftLint findings, not just the tolerated force_* fixtures.
+  swiftlint:
+    exclude_paths:
+      - "build/**"
+      - ".build/**"
+      - ".worktrees/**"
+      - ".swiftpm/**"
+      - "DerivedData/**"
+  # Security engines (trivy, opengrep) inherit the global generated-output
+  # exclusions above; no security-specific path exclusions are configured,
+  # so security findings outside generated/workspace output are not hidden.
