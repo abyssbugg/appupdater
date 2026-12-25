@@ -115,7 +115,7 @@ The standing gate CLAUDE.md §6 requires. Copy-paste commands only. **All lines 
 swift build                                    # PROVEN exit=0 (close-out union)
 swift test                                     # PROVEN 847 tests / 71 suites, exit=0 (2026-10-30 trust audit; earlier ×3 stability runs at 227/20)
                                                # PLUS: 2 CONCURRENT full swift test runs both green, 0 failures (flake-proof protocol)
-Scripts/coverage.sh                            # PROVEN exit=0, 1113 tests / 105 suites; overall lines 82.94% (14889/17951), regions 76.91%, functions 79.56% (BenchmarkHarnessTests skipped in coverage run only)
+Scripts/coverage.sh                            # PROVEN exit=0, 1113 tests / 105 suites; overall lines 82.94% (14888/17951), regions 76.89%, functions 79.56% (BenchmarkHarnessTests skipped in coverage run only)
 swiftlint lint                                 # PROVEN 0 error-severity hits (lint gate REAL: swiftlint 0.65.1, calibrated .swiftlint.yml)
 Scripts/make-app.sh release                    # PROVEN "Assembled: build/AppUpdater.app"
 codesign -v --strict build/AppUpdater.app      # PROVEN OK (adhoc)

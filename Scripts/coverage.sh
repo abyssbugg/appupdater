@@ -48,13 +48,15 @@ command -v python3 >/dev/null 2>&1 || {
 
 BIN_PATH="$(swift build --show-bin-path)"
 CODECOV_JSON="$(swift test --show-codecov-path 2>/dev/null | tail -1 || true)"
-CODECOV_DIR=""
-if [ -n "$CODECOV_JSON" ] && [ -d "$(dirname "$CODECOV_JSON")" ]; then
+if [ -z "$CODECOV_JSON" ]; then
+    CODECOV_JSON="$(swift test --show-codecov-path 2>&1 >/dev/null | tail -1 || true)"
+fi
+if [ -n "$CODECOV_JSON" ]; then
     CODECOV_DIR="$(dirname "$CODECOV_JSON")"
-elif [ -d "$BIN_PATH/codecov" ]; then
+else
     CODECOV_DIR="$BIN_PATH/codecov"
 fi
-PROFDATA="${CODECOV_DIR:+$CODECOV_DIR/default.profdata}"
+PROFDATA="$CODECOV_DIR/default.profdata"
 
 TEST_BINARY="$BIN_PATH/AppUpdaterCoreTests.xctest/Contents/MacOS/AppUpdaterCoreTests"
 if [ ! -x "$TEST_BINARY" ]; then
@@ -91,7 +93,14 @@ grep -qE "Test run with [1-9][0-9]* tests" "$LOG" || {
 }
 grep "Test run with" "$LOG" | tail -1
 
-[ -n "$PROFDATA" ] && [ -s "$PROFDATA" ] || {
+if [ ! -s "$PROFDATA" ]; then
+    FOUND_PROFDATA="$(find "$BIN_PATH" -type f -name default.profdata 2>/dev/null | head -1)"
+    if [ -n "$FOUND_PROFDATA" ]; then
+        PROFDATA="$FOUND_PROFDATA"
+        CODECOV_DIR="$(dirname "$PROFDATA")"
+    fi
+fi
+[ -s "$PROFDATA" ] || {
     echo "FAIL: merged coverage profile missing (expected $PROFDATA) — coverage data was not produced" >&2
     exit 1
 }
