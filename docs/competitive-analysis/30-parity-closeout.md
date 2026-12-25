@@ -247,6 +247,22 @@ Verification from this pass:
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Apps header bands match Updatest (`/tmp/header-final2.png`); Packages header rechecked (`/tmp/our-packages-final.png`).
 
+## Tenth pass (2026-12-25 — Update All / header actions match Updatest size)
+
+The owner's screenshot showed the `Update All` button was visibly oversized compared with Updatest. Fixed:
+
+- **Update All button**: now 87×36pt (was 110.5×37pt) — 12.5pt semibold text, 11.5pt horizontal padding, 10.5pt vertical padding. Pixel comparison against Updatest's live Apps header: button bbox 744–830.5pt × 8–43.5pt, exact match.
+- **Refresh button**: 36×36pt (was 35×35pt); pixel bbox 700–735.5pt × 8–43.5pt, exact match. Action spacing is 8pt (was 12pt).
+- **Header padding**: leading 13pt / trailing 6pt (was 5pt symmetric), so the title and action cluster sit where Updatest puts them. Apps title bbox 108.5–140.5pt × 14.5–25.5pt is an exact pixel match.
+- **Packages/System titles**: 14.5pt bold (was 13pt) with a 1pt vertical offset; Packages title width 67pt vs Updatest 66.5pt, System 51.5pt exact, divider 74pt exact. Header actions use the same 87×36pt Update All and 36×36pt refresh circle.
+
+Verification from this pass:
+
+- `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-final2.log`).
+- `swiftlint lint`: **0 serious errors** (`/tmp/lint-final2.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header10.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- Live-verified: Apps header pixel-matched against Updatest (`/tmp/our-header-final8.png` vs `/tmp/updatest-header-now.png`); Packages and System headers rechecked (`/tmp/our-packages-header-final2.png`, `/tmp/our-system-header-final2.png`).
+
 ## Honest readiness
 
 | Area | Readiness |

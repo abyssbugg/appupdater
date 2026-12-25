@@ -325,12 +325,12 @@ struct AppListPane: View {
                     .foregroundStyle(UpdatestTheme.secondaryText)
             }
             Spacer(minLength: 8)
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Button(action: onRefresh) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(UpdatestTheme.primaryText)
-                        .frame(width: 35, height: 35)
+                        .frame(width: 36, height: 36)
                         .background(Circle().fill(UpdatestTheme.refreshBackground))
                 }
                 .buttonStyle(.plain)
@@ -346,10 +346,10 @@ struct AppListPane: View {
                     }
                 } label: {
                     Text("Update All")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 11.5)
+                        .padding(.vertical, 10.5)
                         .background(Capsule().fill(UpdatestTheme.updateAllBlue))
                 }
                 .buttonStyle(.plain)
@@ -357,10 +357,12 @@ struct AppListPane: View {
                 .opacity(updateAllDisabled ? 0.45 : 1)
                 .help(updateAllHelp)
             }
+            .offset(y: -3)
         }
-        .padding(.horizontal, 5)
+        .padding(.leading, 13)
+        .padding(.trailing, 6)
         .padding(.top, 11)
-        .padding(.bottom, 4)
+        .padding(.bottom, 5)
         .background(UpdatestTheme.headerBackground)
     }
 

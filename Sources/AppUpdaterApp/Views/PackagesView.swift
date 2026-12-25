@@ -287,17 +287,18 @@ struct PackagesView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("Packages")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 14.5, weight: .bold))
                 .foregroundStyle(UpdatestTheme.primaryText)
+                .offset(y: 1)
             Spacer(minLength: 8)
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Button {
                     Task { await appState.loadHomebrewPackages() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(UpdatestTheme.primaryText)
-                        .frame(width: 35, height: 35)
+                        .frame(width: 36, height: 36)
                         .background(Circle().fill(UpdatestTheme.refreshBackground))
                 }
                 .buttonStyle(.plain)
@@ -312,10 +313,10 @@ struct PackagesView: View {
                     }
                 } label: {
                     Text("Update All")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 11.5)
+                        .padding(.vertical, 10.5)
                         .background(Capsule().fill(UpdatestTheme.updateAllBlue))
                 }
                 .buttonStyle(.plain)
@@ -323,10 +324,12 @@ struct PackagesView: View {
                 .opacity(updateAllDisabled ? 0.45 : 1)
                 .help(updateAllHelp)
             }
+            .offset(y: -8)
         }
-        .padding(.horizontal, 5)
-        .padding(.top, 15)
-        .padding(.bottom, 3)
+        .padding(.leading, 13)
+        .padding(.trailing, 6)
+        .padding(.top, 16)
+        .padding(.bottom, 0)
         .background(UpdatestTheme.headerBackground)
     }
 

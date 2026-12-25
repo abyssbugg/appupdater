@@ -165,8 +165,9 @@ struct SystemUpdatesView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("System")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 14.5, weight: .bold))
                 .foregroundStyle(UpdatestTheme.primaryText)
+                .offset(y: 1)
             Spacer(minLength: 8)
             Button {
                 Task { await appState.loadSystemUpdates() }
@@ -174,16 +175,18 @@ struct SystemUpdatesView: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(UpdatestTheme.primaryText)
-                    .frame(width: 35, height: 35)
+                    .frame(width: 36, height: 36)
                     .background(Circle().fill(UpdatestTheme.refreshBackground))
             }
             .buttonStyle(.plain)
             .disabled(appState.systemLoading)
             .help("Check system updates")
+            .offset(y: -8)
         }
-        .padding(.horizontal, 5)
-        .padding(.top, 15)
-        .padding(.bottom, 3)
+        .padding(.leading, 13)
+        .padding(.trailing, 6)
+        .padding(.top, 16)
+        .padding(.bottom, 0)
         .background(UpdatestTheme.headerBackground)
     }
 
