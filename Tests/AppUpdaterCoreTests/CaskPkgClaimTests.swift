@@ -106,7 +106,7 @@ private let appArtifactWinsIndexJSON = """
   {
     "token": "tailscale-macos",
     "name": ["Tailscale"],
-    "url": "https://example.com/Tailscale.dmg",
+    "url": "https://tailscale.com/Tailscale.dmg",
     "version": "1.103.0",
     "sha256": "aaaab1fc9110185047de18228ac87238fba5e42bba53c9d696f88878cba6",
     "artifacts": [{"app": ["Tailscale.app"]}]

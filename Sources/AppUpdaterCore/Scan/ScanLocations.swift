@@ -43,6 +43,27 @@
 import Foundation
 import os
 
+/// Default scan roots (T16): /Applications always, plus ~/Applications when
+/// it exists. Custom locations add to these; they never replace them.
+public enum DefaultScanRoots {
+    public static let applicationsPath = "/Applications"
+
+    public static func roots(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) -> [URL] {
+        var roots = [URL(fileURLWithPath: applicationsPath, isDirectory: true)]
+        let userApplications = homeDirectory.appendingPathComponent("Applications", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(
+            atPath: userApplications.path(percentEncoded: false), isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            roots.append(userApplications)
+        }
+        return roots
+    }
+}
+
 /// One user-chosen scan root, persisted in scan_locations.json. `canonicalPath`
 /// is the dedupe identity AND the stable `id` (Identifiable) — one real folder
 /// equals exactly one row. `bookmarkData` is a security-scoped bookmark taken

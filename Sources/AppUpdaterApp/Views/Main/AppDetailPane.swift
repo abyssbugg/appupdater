@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import AppUpdaterCore
 
-/// Right pane. Empty state mirrors Updatest's "No Selection".
+/// Right pane. Empty state mirrors Updatest's "No App Selected".
 struct AppDetailPane: View {
     let row: AppRow?
 
@@ -12,12 +12,8 @@ struct AppDetailPane: View {
                 .id(row.id)
         } else {
             VStack(spacing: 8) {
-                Image(systemName: "app.dashed")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.tertiary)
-                Text("No Selection")
-                    .font(.title2.weight(.semibold))
-                Text("Select an app to view more details.")
+                Text("No App Selected")
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -25,144 +21,326 @@ struct AppDetailPane: View {
     }
 }
 
-private struct AppDetailContent: View {
+struct AppDetailContent: View {
     let row: AppRow
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var glue: GluePanelsModel
+    @State var noteDraft = ""
+    @State var noteLoaded = false
+    @State var showDebugInfo = false
+    @State var showSecurityDetails = true
+    @State var showAllSourcesExpanded = false
+    @State var confirmAdopt = false
+    @State var showAddSource = false
+    @State var architectureText: String?
+    @State var installedDate: Date?
 
     var body: some View {
-        // Two bands like Updatest: a lighter "act" band (header → note) over a
-        // darker "read" band (What's New, Information, Security).
         ScrollView {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    actionButtons
-                    DetailUpdateStatus(row: row)
-                    if let url = row.check?.resolved?.downloadURL, row.check?.verdict == "update" {
-                        downloadBox(url)
-                    }
-                    if let source = row.check?.resolved?.source {
-                        discoveredCard(source)
-                    }
-                    if row.app.isMacAppStore {
-                        storeNotice
-                        AdoptSection(row: row)
-                    }
-                    noteField
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                updateSection
+                    .padding(.top, 28)
+                if let resolved = row.check?.resolved {
+                    whatsNewSection(resolved)
+                        .padding(.top, 28)
                 }
-                .padding(.horizontal, 44)
-                .padding(.vertical, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.045))
-                VStack(alignment: .leading, spacing: 22) {
-                    whatsNew
-                    informationSection
-                    SecurityPanelSection(row: row)
+                if row.check != nil {
+                    versionComparisonSection
+                        .padding(.top, 28)
                 }
-                .padding(.horizontal, 44)
-                .padding(.vertical, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                appSection
+                    .padding(.top, 28)
             }
+            .padding(.horizontal, 28)
+            .padding(.top, 50)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(UpdatestTheme.primaryText)
+        }
+        .background(UpdatestTheme.detailBackground)
+        .confirmationDialog(
+            "Adopt " + row.app.name + " with Homebrew's Version?",
+            isPresented: $confirmAdopt,
+            titleVisibility: .visible
+        ) {
+            Button("Adopt with Homebrew") {
+                Task { await appState.requestAdoptAny(row: row) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Homebrew has a cask for " + row.app.name
+                + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.\n\n"
+                + "Adopting won't install " + row.app.name + ". Update first to get it now.\n\n"
+                + "Make sure this is the cask for " + row.app.name
+                + ", or adopting may fail or install a second copy.")
+        }
+        .sheet(isPresented: $showAddSource) {
+            AddSourceSheet(
+                app: row.app,
+                store: appState.manualSourceStore,
+                onChange: { Task { await appState.refreshInventoryOnly() } })
+        }
+        .task(id: row.app.path) {
+            await loadMetadata()
+        }
+        .task(id: row.app.bundleIdentifier) {
+            loadNote()
+        }
+        .onChange(of: noteDraft) { _, newValue in
+            guard noteLoaded else { return }
+            let bundleID = row.app.bundleIdentifier
+            Task { await appState.setNote(bundleID: bundleID, text: newValue) }
         }
     }
 
-    // MARK: header
+    // MARK: - Header
 
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
-            AppIconView(path: row.app.path, size: 96)
-            VStack(alignment: .leading, spacing: 4) {
+            AppIconView(path: row.app.path, size: 70)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 8) {
                 Text(row.app.name)
-                    .font(.largeTitle.weight(.bold))
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(UpdatestTheme.primaryText)
                     .lineLimit(2)
-                versionHeadline
-                if let sources = row.answeringSourcesText {
-                    Text(sources)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 8)
-            if let checked = row.app.checkedAt {
-                Label(RelativeText.string(for: checked), systemImage: "arrow.clockwise")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("Last checked \(checked.formatted(date: .abbreviated, time: .shortened))")
-                    .padding(.top, 6)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var versionHeadline: some View {
-        if row.check?.verdict == "update", let info = row.check?.resolved {
-            (Text("\(VersionText.installed(row.app)) → ").foregroundStyle(.secondary)
-                + Text(VersionText.newest(info)).fontWeight(.semibold)
-                    .foregroundStyle(row.updateAvailable ? Color.accentColor : .secondary))
-                .font(.title3.monospacedDigit())
-                .textSelection(.enabled)
-            if row.isMutedUpdate {
-                Text("Muted by one of your rules — shown for the record, not offered.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        } else {
-            Text(VersionText.installed(row.app))
-                .font(.title3.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-            Text(verdictSentence)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var verdictSentence: String {
-        switch row.check?.verdict {
-        case "current":
-            // A verified-install suppression is never silent (VerifiedInstallLedger).
-            if let note = row.check?.verifiedInstallNote { return "Up to date — \(note)." }
-            return "Up to date."
-        case "failed": return "The sources could not answer — nothing is guessed. Check again later."
-        case "unknown": return "No source could verify a newer version for this app."
-        case nil: return "Not checked yet."
-        default: return ""
-        }
-    }
-
-    // MARK: buttons
-
-    private var actionButtons: some View {
-        HStack(alignment: .top, spacing: 10) {
-            if row.canUpdateInApp {
-                VStack(spacing: 4) {
+                if let token = appState.displayCaskToken(for: row) {
                     Button {
-                        Task { await appState.requestInstall(bundleID: row.app.bundleIdentifier) }
+                        if let url = URL(string: "https://formulae.brew.sh/cask/" + token) {
+                            appState.openURL(url)
+                        }
                     } label: {
-                        Text(appState.installInFlightBundleID == row.app.bundleIdentifier
-                             ? "Updating…" : "Update…")
+                        HStack(spacing: 5) {
+                            Image(systemName: "shippingbox")
+                                .font(.system(size: 12, weight: .medium))
+                            Text(token)
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(UpdatestTheme.accent)
                     }
-                    .buttonStyle(CapsuleButtonStyle(large: true))
-                    .disabled(appState.installInFlightBundleID != nil)
-                    .help("Download → verify (HTTPS + SHA-256) → back up → replace")
-                    openAppCaption
+                    .buttonStyle(.plain)
+                    .help("Open the Homebrew cask page")
                 }
-            } else {
-                VStack(spacing: 4) {
-                    Button("Open App") { openApp() }
-                        .buttonStyle(CapsuleButtonStyle(large: true))
-                    Text(row.isRunning ? "Running" : " ").font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    if row.updateAvailable {
+                        if appState.canUpdate(row) {
+                            updatePill
+                        } else {
+                            openPill
+                        }
+                    }
+                    optionsMenu
                 }
+                .padding(.top, 4)
             }
-            optionsMenu
+            Spacer(minLength: 0)
         }
     }
 
-    private var openAppCaption: some View {
-        Button("Open App") { openApp() }
-            .buttonStyle(.plain)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+    private var openPill: some View {
+        Button {
+            openApp()
+        } label: {
+            Text("Open...")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(UpdatestTheme.primaryText)
+                .frame(minWidth: 84, minHeight: 28)
+                .padding(.horizontal, 8)
+                .background(Capsule().fill(UpdatestTheme.buttonBackground))
+        }
+        .buttonStyle(.plain)
+        .help("Open the app")
+    }
+
+    private var updatePill: some View {
+        Button {
+            if row.app.isMacAppStore {
+                Task { await appState.updateViaMAS(row: row) }
+            } else if appState.isHomebrewManagedUpdate(row) {
+                appState.enqueueHomebrewUpdate(row: row)
+            } else {
+                Task { await appState.requestInstall(bundleID: row.app.bundleIdentifier) }
+            }
+        } label: {
+            Text(appState.installInFlightBundleID == row.app.bundleIdentifier
+                || appState.isQueuedOrRunning(bundleID: row.app.bundleIdentifier)
+                || appState.homebrewActionInFlight != nil ? "Updating…" : appState.updateActionTitle(for: row))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(minWidth: 84, minHeight: 28)
+                .padding(.horizontal, 8)
+                .background(Capsule().fill(UpdatestTheme.accent))
+        }
+        .buttonStyle(.plain)
+        .disabled(appState.isQueuedOrRunning(bundleID: row.app.bundleIdentifier)
+            || appState.homebrewActionInFlight != nil)
+        .help(appState.isHomebrewManagedUpdate(row)
+            ? "Update through Homebrew"
+            : "Install the verified update")
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Button("Refresh") { Task { await appState.list.refresh() } }
+            if appState.isAdoptable(row) && appState.preferences.showBrewAdoption {
+                Button("Adopt with Homebrew…") {
+                    confirmAdopt = true
+                }
+            }
+            Button("Add Source…") {
+                showAddSource = true
+            }
+            Divider()
+            if row.updateAvailable, let claim = row.check?.resolved?.newestShortVersion {
+                Button("Skip Update") {
+                    Task { await appState.list.ignoreVersion(row.app.bundleIdentifier, claim) }
+                }
+                Menu("Skip Update Temporarily") {
+                    Button("1 Day") {
+                        Task {
+                            await appState.addIgnore(
+                                kind: .versionSkipTemporary,
+                                target: row.app.bundleIdentifier,
+                                version: claim,
+                                durationSeconds: 86400)
+                        }
+                    }
+                    Button("1 Week") {
+                        Task {
+                            await appState.addIgnore(
+                                kind: .versionSkipTemporary,
+                                target: row.app.bundleIdentifier,
+                                version: claim,
+                                durationSeconds: 7 * 86400)
+                        }
+                    }
+                    Button("1 Month") {
+                        Task {
+                            await appState.addIgnore(
+                                kind: .versionSkipTemporary,
+                                target: row.app.bundleIdentifier,
+                                version: claim,
+                                durationSeconds: 30 * 86400)
+                        }
+                    }
+                }
+            }
+            Button("Ignore") {
+                Task { await appState.list.ignoreBundle(row.app.bundleIdentifier) }
+            }
+            Menu("Ignore Temporarily") {
+                Button("1 Hour") {
+                    Task {
+                        await appState.addIgnore(
+                            kind: .appTemporary,
+                            target: row.app.bundleIdentifier,
+                            durationSeconds: 3600)
+                    }
+                }
+                Button("24 Hours") {
+                    Task {
+                        await appState.addIgnore(
+                            kind: .appTemporary,
+                            target: row.app.bundleIdentifier,
+                            durationSeconds: 86400)
+                    }
+                }
+                Button("7 Days") {
+                    Task {
+                        await appState.addIgnore(
+                            kind: .appTemporary,
+                            target: row.app.bundleIdentifier,
+                            durationSeconds: 7 * 86400)
+                    }
+                }
+            }
+            if appState.isAdoptable(row) {
+                Button("Stop Suggesting Homebrew Adoption") {
+                    Task { await appState.addIgnore(kind: .adoption, target: row.app.bundleIdentifier) }
+                }
+                TemporaryIgnoreMenu(
+                    title: "Stop Suggesting Temporarily",
+                    kind: .adoptionTemporary,
+                    target: row.app.bundleIdentifier)
+            }
+            if row.categorySources.contains(.community) {
+                Button("Stop Sharing with Community Feed") {
+                    Task { await appState.addIgnore(kind: .api, target: row.app.bundleIdentifier) }
+                }
+                TemporaryIgnoreMenu(
+                    title: "Stop Sharing Temporarily",
+                    kind: .apiTemporary,
+                    target: row.app.bundleIdentifier)
+            }
+            Divider()
+            Button("Open") { openApp() }
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: row.app.path)])
+            }
+            Divider()
+            Menu("More") {
+                Toggle("Include in Automatic Checks", isOn: Binding(
+                    get: { row.decision.autoCheck },
+                    set: { enabled in
+                        Task { await appState.setAutoCheck(row.app.bundleIdentifier, enabled) }
+                    }))
+                Toggle("Force Quit If Needed (opt-in)", isOn: Binding(
+                    get: { appState.forceQuitRunningApps },
+                    set: { appState.forceQuitRunningApps = $0 }))
+                if row.decision.ignoredBundle || row.decision.ignoredVersion || !row.decision.autoCheck {
+                    Button("Clear Rules") {
+                        Task { await appState.removeRules(for: row.app.bundleIdentifier) }
+                    }
+                }
+                if appState.caskToken(for: row) != nil {
+                    Button("Update via Homebrew") {
+                        Task { await appState.updateViaHomebrew(row: row) }
+                    }
+                    Button("Sync with Homebrew") {
+                        Task { await appState.requestSync(row: row) }
+                    }
+                    Button("Repair with Homebrew") {
+                        Task { await appState.requestRepair(row: row) }
+                    }
+                    Button("Unadopt from Homebrew") {
+                        Task { await appState.requestUnadopt(row: row) }
+                    }
+                }
+                if appState.appStoreID(for: row) != nil {
+                    Button("Update via App Store") {
+                        Task { await appState.updateViaMAS(row: row) }
+                    }
+                }
+                if appState.managedUpdater(for: row) != nil {
+                    Button("Open Managed Updater") {
+                        appState.openManagedUpdater(for: row)
+                    }
+                }
+                Button("Uninstall…") {
+                    Task { await appState.requestUninstall(row: row) }
+                }
+                Button("Copy Debug Info") {
+                    appState.copyDebugInfo(for: row)
+                }
+                Button("Restore Backup…") {
+                    appState.requestSettingsSheet(.backups)
+                }
+                Button("Copy Bundle Identifier") {
+                    appState.copyToPasteboard(row.app.bundleIdentifier)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(UpdatestTheme.primaryText)
+                .frame(width: 84, height: 28)
+                .background(Capsule().fill(UpdatestTheme.buttonBackground))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .help("More actions")
     }
 
     private func openApp() {
@@ -171,266 +349,283 @@ private struct AppDetailContent: View {
             configuration: NSWorkspace.OpenConfiguration())
     }
 
-    private var optionsMenu: some View {
-        CapsuleMenu(title: "Options", large: true) {
-            Toggle("Include in Automatic Checks", isOn: Binding(
-                get: { row.decision.autoCheck },
-                set: { enabled in
-                    Task { await appState.setAutoCheck(row.app.bundleIdentifier, enabled) }
-                }))
-            Divider()
-            if let claim = row.check?.resolved?.newestShortVersion {
-                Button("Skip This Version (\(claim))") {
-                    Task { await appState.list.ignoreVersion(row.app.bundleIdentifier, claim) }
-                }
-            }
-            Button("Ignore All Updates") {
-                Task { await appState.list.ignoreBundle(row.app.bundleIdentifier) }
-            }
-            if row.decision.ignoredBundle || row.decision.ignoredVersion || !row.decision.autoCheck {
-                Button("Clear Rules") {
-                    Task { await appState.removeRules(for: row.app.bundleIdentifier) }
-                }
-            }
-            Divider()
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: row.app.path)])
-            }
-            Button("Copy Bundle Identifier") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(row.app.bundleIdentifier, forType: .string)
-            }
-        }
-    }
+    // MARK: - Update section
 
-    // MARK: cards
-
-    private func downloadBox(_ url: URL) -> some View {
-        HStack(spacing: 8) {
-            Link(destination: url) {
-                Text(url.absoluteString)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(Color.accentColor)
-                    .underline()
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 4)
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(url.absoluteString, forType: .string)
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .buttonStyle(.borderless)
-            .help("Copy download URL")
-            .accessibilityLabel("Copy download URL")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.55)))
-    }
-
-    private func discoveredCard(_ source: SourceKind) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Discovered via \(SourceStyle.label(for: source))")
-                    .font(.callout.weight(.semibold))
-                Text(SourceStyle.discoverySentence(for: source))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let hint = nextStepHint {
-                    Text(hint)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 8)
-                }
-            }
-            Spacer(minLength: 8)
-            CapsuleMenu(title: "Actions") {
-                if let url = row.check?.resolved?.downloadURL {
-                    Button("Open Download Link") { NSWorkspace.shared.open(url) }
-                    Button("Copy Download Link") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+    private var updateSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DetailSectionHeading(title: "Update")
+            if let managed = appState.managedUpdater(for: row),
+               !(managed.kind == .homebrew && appState.isInstalledViaHomebrew(row)),
+               !(managed.kind == .electron && row.check?.resolved?.source == .unknown) {
+                managedCard(managed)
+                if let url = learnMoreURL(for: managed) {
+                    Button {
+                        if url.isFileURL {
+                            appState.openApp(path: url.path)
+                        } else {
+                            appState.openURL(url)
+                        }
+                    } label: {
+                        Text("Learn More")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(UpdatestTheme.accent)
                     }
-                    Divider()
-                }
-                Button("Open App") { openApp() }
-                Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: row.app.path)])
+                    .buttonStyle(.plain)
+                    .padding(.top, -2)
                 }
             }
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
-    }
-
-    /// The second paragraph of the card: what the user can do next, true to
-    /// what THIS app can do for THIS row.
-    private var nextStepHint: String? {
-        guard row.check?.verdict == "update" else { return nil }
-        if row.canUpdateInApp {
-            return "Use Update… to download, verify and replace it, or use the download link above."
-        }
-        if row.app.isMacAppStore { return "Open the App Store to update it." }
-        return "Open the app to check for an update, or use the download link above."
-    }
-
-    /// Per-app private note (license key, reminder) — stored locally in the
-    /// app's own defaults; never sent anywhere.
-    private var noteField: some View {
-        TextField("Add a note (license key, reminder, etc.)", text: Binding(
-            get: { UserDefaults.standard.string(forKey: noteKey) ?? "" },
-            set: { UserDefaults.standard.set($0.isEmpty ? nil : $0, forKey: noteKey) }),
-            axis: .vertical)
-            .textFieldStyle(.plain)
-            .lineLimit(2...5)
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.15)))
-    }
-
-    private var noteKey: String { "appNote." + row.app.bundleIdentifier }
-
-    private var storeNotice: some View {
-        Label("Mac App Store app — updates happen in the App Store; AppUpdater never replaces it here.",
-              systemImage: "app.badge.fill")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var whatsNew: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("What's New").font(.title3.weight(.semibold))
-            if let notes = row.check?.resolved?.releaseNotes.map(Self.plainText), !notes.isEmpty {
-                Text(notes)
-                    .font(.callout)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if row.updateAvailable, let resolved = row.check?.resolved {
+                installedCard(version: VersionText.installedDetailed(row.app))
+                primarySourceCard(resolved)
+                if resolved.isVersionMismatch == true {
+                    versionMismatchNotice(resolved)
+                }
+                if !appState.preferences.hasAppManagementPermission {
+                    appManagementNotice
+                }
+                ForEach(Array(secondaryEntries.enumerated()), id: \.offset) { pair in
+                    secondarySourceCard(pair.element)
+                }
+                if !row.categorySources.contains(.community) {
+                    communityStatusCard
+                }
+                if secondaryEntries.isEmpty {
+                    showAllSourcesDisclosure
+                }
             } else {
-                Text("No Release Notes Available").font(.callout.weight(.medium))
-                Text("The developer did not provide release notes for this update source.")
-                    .font(.callout)
+                allSourcesCard
+            }
+            if row.answeringSources.isEmpty,
+               appState.preferences.showsNoUpdateSourceNotice,
+               !appState.preferences.hiddenNoUpdateSourceNoticeApps.contains(row.app.bundleIdentifier) {
+                noUpdateSourceNotice
+            }
+            if row.isPaidUpgrade {
+                Text("Upgrade available — the installed build is a demo/trial.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+            }
+            if row.isMutedUpdate {
+                Text("Muted by one of your rules — shown for the record, not offered.")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+            if row.app.isMacAppStore {
+                storeNotice
+                if appState.preferences.showBrewAdoption && !appState.preferences.disableMASAdoption {
+                    AdoptSection(row: row)
+                }
+            } else if appState.isAdoptable(row) && appState.preferences.showBrewAdoption {
+                adoptionCard
+            }
+            lastChecked
         }
     }
 
-    /// Release notes arrive as HTML from many feeds; show readable text only.
-    static func plainText(_ html: String) -> String {
-        var text = html.replacingOccurrences(
-            of: "<(br|/p|/li|/h[1-6])\\s*/?>", with: "\n",
-            options: [.regularExpression, .caseInsensitive])
-        text = text.replacingOccurrences(of: "<li[^>]*>", with: "• ",
-                                         options: [.regularExpression, .caseInsensitive])
-        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for (entity, char) in ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&nbsp;": " "] {
-            text = text.replacingOccurrences(of: entity, with: char)
+    private var adoptionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Homebrew can manage this app's updates.")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(UpdatestTheme.primaryText)
+            Text("Homebrew has a cask for " + row.app.name
+                + ". Adopting it with that cask lets Homebrew manage the app, and AppUpdater updates it through Homebrew from then on.")
+                .font(.system(size: 12))
+                .foregroundStyle(UpdatestTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Button("Adopt with Homebrew") {
+                    confirmAdopt = true
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
+                Button("Stop Suggesting Homebrew Adoption") {
+                    Task { await appState.addIgnore(kind: .adoption, target: row.app.bundleIdentifier) }
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
+                Menu("Stop Suggesting Temporarily") {
+                    Button("1 Day") {
+                        Task { await appState.addIgnore(kind: .adoptionTemporary, target: row.app.bundleIdentifier, durationSeconds: 86_400) }
+                    }
+                    Button("1 Week") {
+                        Task { await appState.addIgnore(kind: .adoptionTemporary, target: row.app.bundleIdentifier, durationSeconds: 7 * 86_400) }
+                    }
+                    Button("1 Month") {
+                        Task { await appState.addIgnore(kind: .adoptionTemporary, target: row.app.bundleIdentifier, durationSeconds: 30 * 86_400) }
+                    }
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
+                Button("Hide Notice for All Apps") {
+                    appState.preferences.showBrewAdoption = false
+                    appState.persistPreferences()
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
+            }
         }
-        return text
-            .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UpdatestTheme.cardBackground))
     }
 
-    private var informationSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Information").font(.title3.weight(.semibold))
-            infoRow("Version", VersionText.installed(row.app))
-            infoRow("Bundle ID", row.app.bundleIdentifier)
-            if let sources = row.answeringSourcesText {
-                infoRow("Sources", sources)
+    private var noUpdateSourceNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.app.name + " doesn't say where its updates come from: it has no Sparkle feed, App Store listing, Homebrew cask, or other source AppUpdater can check on this Mac.")
+                .font(.system(size: 12))
+                .foregroundStyle(UpdatestTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Adopt it with Homebrew, or add a source, so AppUpdater can check it.")
+                .font(.system(size: 12))
+                .foregroundStyle(UpdatestTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if appState.isAdoptable(row) && appState.preferences.showBrewAdoption {
+                    Button("Adopt with Homebrew") {
+                        confirmAdopt = true
+                    }
+                    .buttonStyle(SettingsGrayButtonStyle())
+                }
+                Button("Add Source…") {
+                    showAddSource = true
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
+                Spacer(minLength: 8)
+                Button("Hide Notice") {
+                    appState.preferences.hiddenNoUpdateSourceNoticeApps.append(row.app.bundleIdentifier)
+                    appState.persistPreferences()
+                }
+                .buttonStyle(SettingsGrayButtonStyle())
             }
-            if let failure = row.check?.failures.first {
-                infoRow("Last Error", failure.message)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UpdatestTheme.cardBackground))
+    }
+
+    private var versionComparisonSection: some View {
+        let explanation = appState.versionExplanation(for: row)
+        return VStack(alignment: .leading, spacing: 12) {
+            DetailSectionHeading(title: "Version Comparison")
+            DetailCard {
+                DetailRow(label: "Installed", value: VersionText.installed(row.app))
+                Divider().overlay(UpdatestTheme.divider)
+                DetailRow(label: "Latest", value: row.check?.resolved?.newestShortVersion ?? "—")
+                Divider().overlay(UpdatestTheme.divider)
+                DetailRow(label: "Result", value: explanation.summary)
+                Divider().overlay(UpdatestTheme.divider)
+                DetailRow(label: "Details", value: explanation.detail)
+                if let index = explanation.firstDifferenceIndex {
+                    Divider().overlay(UpdatestTheme.divider)
+                    DetailRow(
+                        label: "First difference",
+                        value: "Component " + String(index + 1) + ": installed "
+                            + (explanation.installedComponent ?? "?") + " vs latest "
+                            + (explanation.latestComponent ?? "?"))
+                }
             }
-            if let minimum = row.app.minimumSystemVersion {
-                infoRow("Requires", "macOS \(minimum)")
+            if row.isMutedUpdate {
+                Text("A newer version was found, but it's ignored, skipped, or pinned, or the installed version has since reached it.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(UpdatestTheme.secondaryText)
+            } else if !row.updateAvailable, explanation.verdict == .installedHigher {
+                Text("No source offered a newer version at the last check.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(UpdatestTheme.secondaryText)
             }
-            if let team = row.app.signatureTeamID {
-                infoRow("Team ID", team)
-            }
-            infoRow("Location", row.app.path)
         }
     }
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(label)
-                .foregroundStyle(.secondary)
-                .frame(width: 90, alignment: .leading)
-            Text(value)
-                .textSelection(.enabled)
-                .lineLimit(3)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
+    private func learnMoreURL(for managed: ManagedUpdaterInfo) -> URL? {
+        if let url = managed.actionURL { return url }
+        if managed.kind == .homebrew {
+            if let token = appState.displayCaskToken(for: row) {
+                return URL(string: "https://formulae.brew.sh/cask/" + token)
+            }
+            return URL(string: "https://docs.brew.sh/")
         }
-        .font(.callout)
+        return nil
+    }
+
+    private func managedCard(_ managed: ManagedUpdaterInfo) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(managed.note)
+                .font(.system(size: 13))
+                .foregroundStyle(UpdatestTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Menu {
+                Button(managed.actionTitle) { appState.openManagedUpdater(for: row) }
+                Button("Open App") { openApp() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(UpdatestTheme.primaryText)
+                    .frame(width: 54, height: 28)
+                    .background(Capsule().fill(UpdatestTheme.buttonBackground))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
+            .fixedSize()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UpdatestTheme.cardBackground))
+    }
+
+    private func installedCard(version: String) -> some View {
+        DetailCard {
+            DetailRow(label: "Installed", value: version)
+        }
+    }
+
+    private func loadNote() {
+        noteLoaded = false
+        noteDraft = appState.noteText(for: row.app.bundleIdentifier)
+        noteLoaded = true
+    }
+
+    private func loadMetadata() async {
+        installedDate = bundleInstalledDate()
+        architectureText = probeArchitecture()
+        if glue.securityReports[row.app.path] == nil && !glue.securityInFlight.contains(row.app.path) {
+            await glue.inspectSecurity(appPath: row.app.path)
+        }
+    }
+
+    private func bundleInstalledDate() -> Date? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: row.app.path) else { return nil }
+        if let created = attrs[.creationDate] as? Date { return created }
+        return attrs[.modificationDate] as? Date
+    }
+
+    private func probeArchitecture() -> String? {
+        let bundleURL = URL(fileURLWithPath: row.app.path, isDirectory: true)
+        let infoURL = bundleURL.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let executable = plist["CFBundleExecutable"] as? String,
+              !executable.isEmpty else {
+            return nil
+        }
+        let executableURL = bundleURL.appendingPathComponent("Contents/MacOS/" + executable)
+        let report = MachOArchParser.archReport(binaryAt: executableURL)
+        guard report.isMachO, !report.architectures.isEmpty else { return nil }
+        var parts: [String] = []
+        if report.architectures.contains(.arm64) { parts.append("Apple Silicon") }
+        if report.architectures.contains(.x86_64) { parts.append("Intel 64-bit") }
+        if report.architectures.contains(.x86) { parts.append("Intel 32-bit") }
+        if report.architectures.contains(.arm) { parts.append("Apple Silicon 32-bit") }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 
-// MARK: - MAS→Homebrew adoption (Store rows)
+// MARK: - Detail pill button
 
-/// The adopt surface for a Mac App Store row (LOCKED decision 4's staged
-/// lane, app side — glue-wiring completion 2026-11-04). The gate decision is
-/// DATA: a refusal renders verbatim; an eligible decision renders its
-/// warning receipts + the OWNER-RUN `brew install --cask --adopt <token>`
-/// command, which ``AppState/requestAdopt(bundleID:)`` copied to the
-/// clipboard. AppUpdater never executes brew — the button says so.
-private struct AdoptSection: View {
-    let row: AppRow
-    @EnvironmentObject private var appState: AppState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                Task { await appState.requestAdopt(bundleID: row.app.bundleIdentifier) }
-            } label: {
-                Label(
-                    appState.adoptInFlightBundleID == row.app.bundleIdentifier
-                        ? "Deciding…" : "Adopt as Homebrew cask…",
-                    systemImage: "shippingbox")
-            }
-            .disabled(appState.adoptInFlightBundleID != nil)
-            .accessibilityLabel("Adopt as Homebrew cask")
-            .help(
-                "Decides whether this App Store install can be adopted by a Homebrew cask. "
-                    + "AppUpdater stages the brew command — you run it.")
-
-            if appState.lastAdoptDecisionBundleID == row.app.bundleIdentifier {
-                if let flowError = appState.lastAdoptError {
-                    Text(flowError)
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                        .textSelection(.enabled)
-                }
-                if let decision = appState.lastAdoptDecision {
-                    if let reason = decision.refusalReason {
-                        Text("Adoption refused: \(reason)")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    } else if let command = decision.stagedCommand {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(decision.warnings, id: \.self) { warning in
-                                Text(warning)
-                                    .font(.callout)
-                                    .foregroundStyle(.orange)
-                            }
-                            Text(command)
-                                .font(.system(.callout, design: .monospaced))
-                                .textSelection(.enabled)
-                            Text("Copied to the clipboard — run it in Terminal. AppUpdater never executes brew.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        }
+struct DetailPillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(UpdatestTheme.primaryText)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(configuration.isPressed ? UpdatestTheme.actionsPill : UpdatestTheme.buttonBackground))
+            .contentShape(Capsule())
     }
 }

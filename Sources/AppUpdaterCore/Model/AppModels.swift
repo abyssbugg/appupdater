@@ -10,6 +10,12 @@ public struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
     public var bundleVersion: String?
     public var minimumSystemVersion: String?
     public var signatureTeamID: String?
+    /// Designated requirement string captured at scan time (nil for unsigned
+    /// or unreadable signatures). Used by the deploy signature verifier.
+    public var signatureRequirement: String?
+    /// Sparkle Ed25519 public key (SUPublicEDKey) captured at scan time;
+    /// used to verify Sparkle artifact signatures at install time.
+    public var sparklePublicEDKey: String?
     public var isMacAppStore: Bool
     /// Hint read from the app's own Info.plist `SUFeedURL` if present at scan time.
     public var sparkleFeedURL: String?
@@ -23,6 +29,13 @@ public struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { bundleIdentifier + "|" + path }
 
+    /// Apple system-shipped app classification (T16): /System/* bundles and
+    /// com.apple.* identifiers (e.g. Safari in /Applications). Used for UI
+    /// labeling and to keep system software out of third-party update flows.
+    public var isSystemApp: Bool {
+        path.hasPrefix("/System/") || bundleIdentifier.hasPrefix("com.apple.")
+    }
+
     public init(
         bundleIdentifier: String,
         name: String,
@@ -31,6 +44,8 @@ public struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
         bundleVersion: String? = nil,
         minimumSystemVersion: String? = nil,
         signatureTeamID: String? = nil,
+        signatureRequirement: String? = nil,
+        sparklePublicEDKey: String? = nil,
         isMacAppStore: Bool = false,
         sparkleFeedURL: String? = nil,
         suDefaultChannel: String? = nil,
@@ -43,6 +58,8 @@ public struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
         self.bundleVersion = bundleVersion
         self.minimumSystemVersion = minimumSystemVersion
         self.signatureTeamID = signatureTeamID
+        self.signatureRequirement = signatureRequirement
+        self.sparklePublicEDKey = sparklePublicEDKey
         self.isMacAppStore = isMacAppStore
         self.sparkleFeedURL = sparkleFeedURL
         self.suDefaultChannel = suDefaultChannel
@@ -52,10 +69,12 @@ public struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
 
 /// Where an update claim came from.
 public enum SourceKind: String, Codable, Hashable, Sendable {
+    case vendor   // first-party vendor release API (public GitHub Releases adapter)
     case cask
     case sparkle
     case mas      // Mac App Store (iTunes lookup / receipts)
     case github
+    case community // optional serverless community version-report feed
     case unknown
 }
 
@@ -105,9 +124,56 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
     public var newestBuild: String?
     public var downloadURL: URL?
     public var sha256Hex: String?
+    /// Sparkle Ed25519 signature (sparkle:edSignature) over the artifact
+    /// bytes, base64. nil = the source carries no signature.
+    public var edSignature: String?
+    /// Sparkle Ed25519 public key (SUPublicEDKey) the signature must verify
+    /// against, base64. nil = the installed app declares no key.
+    public var edPublicKey: String?
     public var minimumSystemVersion: String?
     public var releaseDate: Date?
     public var releaseNotes: String?
+    /// Optional release-notes URL (Sparkle releaseNotesLink, GitHub release page, etc.).
+    public var releaseNotesURL: URL?
+    /// App Store track id when known (MAS lookup).
+    public var appStoreID: Int?
+    /// True when the source marks this release as a beta/prerelease.
+    public var isPrerelease: Bool?
+    /// True when the release requires Apple silicon.
+    public var requiresAppleSilicon: Bool?
+    /// Maximum supported macOS version when the source declares one.
+    public var maximumSystemVersion: String?
+    /// Cask token when the claim came from Homebrew.
+    public var caskToken: String?
+    /// The app bundle path/name a cask installs (its declared target), when known.
+    public var caskInstallTarget: String?
+    /// GitHub repository when the claim came from GitHub.
+    public var gitHubOwner: String?
+    public var gitHubRepo: String?
+    /// Managed updater name (Microsoft AutoUpdate, Adobe Creative Cloud, etc.).
+    public var managedUpdaterName: String?
+    /// Community report metadata (device count / percentage).
+    public var communityDeviceCount: Int?
+    public var communityPercentage: Double?
+    /// True when the artifact is a package/installer rather than an app bundle.
+    public var isPackage: Bool?
+    /// Homebrew record is out of sync with the installed app.
+    public var isOutOfSync: Bool?
+    /// True when Homebrew reports an update but the installed app's own
+    /// version cannot be confirmed older (Updatest's Version Mismatch notice).
+    public var isVersionMismatch: Bool?
+    /// The version Homebrew's installed record carries when it differs from
+    /// the app bundle's own version (shown in the mismatch notice).
+    public var homebrewInstalledVersion: String?
+    public var isDeprecated: Bool?
+    public var isDisabled: Bool?
+    public var missingReceipt: Bool?
+    public var adoptionRequiresSudo: Bool?
+    public var hasManualInstaller: Bool?
+    public var installPathIsPackage: Bool?
+    public var directInstallBlocker: String?
+    public var alternativeCasks: [String]?
+    public var incompatibleVersions: [String]?
     public var confidence: UpdateConfidence
     /// Source-specific extras kept out of the shared model (per-source types own their details).
     public var sourceDetail: String?
@@ -124,12 +190,39 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
         newestBuild: String? = nil,
         downloadURL: URL? = nil,
         sha256Hex: String? = nil,
+        edSignature: String? = nil,
+        edPublicKey: String? = nil,
         minimumSystemVersion: String? = nil,
         releaseDate: Date? = nil,
         releaseNotes: String? = nil,
+        releaseNotesURL: URL? = nil,
+        appStoreID: Int? = nil,
+        isPrerelease: Bool? = nil,
+        requiresAppleSilicon: Bool? = nil,
+        maximumSystemVersion: String? = nil,
+        caskToken: String? = nil,
+        gitHubOwner: String? = nil,
+        gitHubRepo: String? = nil,
+        managedUpdaterName: String? = nil,
+        communityDeviceCount: Int? = nil,
+        communityPercentage: Double? = nil,
+        isPackage: Bool? = nil,
+        isOutOfSync: Bool? = nil,
+        isVersionMismatch: Bool? = nil,
+        homebrewInstalledVersion: String? = nil,
+        isDeprecated: Bool? = nil,
+        isDisabled: Bool? = nil,
+        missingReceipt: Bool? = nil,
+        adoptionRequiresSudo: Bool? = nil,
+        hasManualInstaller: Bool? = nil,
+        installPathIsPackage: Bool? = nil,
+        directInstallBlocker: String? = nil,
+        alternativeCasks: [String]? = nil,
+        incompatibleVersions: [String]? = nil,
         confidence: UpdateConfidence = .medium,
         sourceDetail: String? = nil,
-        sparkleDeltas: [SparkleDelta]? = nil
+        sparkleDeltas: [SparkleDelta]? = nil,
+        caskInstallTarget: String? = nil
     ) {
         self.source = source
         self.newestShortVersion = newestShortVersion
@@ -137,11 +230,38 @@ public struct UpdateInfo: Codable, Hashable, Sendable {
         self.newestBuild = newestBuild
         self.downloadURL = downloadURL
         self.sha256Hex = sha256Hex
+        self.edSignature = edSignature
+        self.edPublicKey = edPublicKey
         self.minimumSystemVersion = minimumSystemVersion
         self.releaseDate = releaseDate
         self.releaseNotes = releaseNotes
+        self.releaseNotesURL = releaseNotesURL
+        self.appStoreID = appStoreID
+        self.isPrerelease = isPrerelease
+        self.requiresAppleSilicon = requiresAppleSilicon
+        self.maximumSystemVersion = maximumSystemVersion
+        self.caskToken = caskToken
+        self.gitHubOwner = gitHubOwner
+        self.gitHubRepo = gitHubRepo
+        self.managedUpdaterName = managedUpdaterName
+        self.communityDeviceCount = communityDeviceCount
+        self.communityPercentage = communityPercentage
+        self.isPackage = isPackage
+        self.isOutOfSync = isOutOfSync
+        self.isVersionMismatch = isVersionMismatch
+        self.homebrewInstalledVersion = homebrewInstalledVersion
+        self.isDeprecated = isDeprecated
+        self.isDisabled = isDisabled
+        self.missingReceipt = missingReceipt
+        self.adoptionRequiresSudo = adoptionRequiresSudo
+        self.hasManualInstaller = hasManualInstaller
+        self.installPathIsPackage = installPathIsPackage
+        self.directInstallBlocker = directInstallBlocker
+        self.alternativeCasks = alternativeCasks
+        self.incompatibleVersions = incompatibleVersions
         self.confidence = confidence
         self.sourceDetail = sourceDetail
         self.sparkleDeltas = sparkleDeltas
+        self.caskInstallTarget = caskInstallTarget
     }
 }

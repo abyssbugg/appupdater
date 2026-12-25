@@ -55,6 +55,11 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
     /// See ``SchedulePolicy/activeWindowStartMinute``. End is EXCLUSIVE: a
     /// decision moment exactly at `activeWindowEndMinute` is outside the window.
     public var activeWindowEndMinute: Int?
+    /// Calendar cadence for the General settings picker: "manual", "daily",
+    /// "weekly", or "monthly". nil = legacy interval mode (intervalMinutes).
+    public var cadence: String?
+    /// Local minute-of-day (0...1439) for calendar cadence fires.
+    public var timeOfDayMinutes: Int?
 
     public init(
         intervalMinutes: Int = 240,
@@ -62,7 +67,9 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
         onWakeCatchUp: Bool = true,
         deferWhenOffline: Bool = false,
         activeWindowStartMinute: Int? = nil,
-        activeWindowEndMinute: Int? = nil
+        activeWindowEndMinute: Int? = nil,
+        cadence: String? = nil,
+        timeOfDayMinutes: Int? = nil
     ) {
         self.intervalMinutes = intervalMinutes
         self.skipOnBattery = skipOnBattery
@@ -70,6 +77,21 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
         self.deferWhenOffline = deferWhenOffline
         self.activeWindowStartMinute = activeWindowStartMinute
         self.activeWindowEndMinute = activeWindowEndMinute
+        self.cadence = cadence
+        self.timeOfDayMinutes = timeOfDayMinutes
+    }
+
+    /// True when a calendar cadence (daily/weekly/monthly) drives the schedule.
+    public var usesCalendarCadence: Bool {
+        guard let cadence else { return false }
+        return cadence == "daily" || cadence == "weekly" || cadence == "monthly"
+    }
+
+    /// True when the schedule is active: calendar cadence (daily/weekly/
+    /// monthly) or legacy interval mode. An explicit "manual" cadence is off.
+    public var isScheduled: Bool {
+        if cadence != nil { return usesCalendarCadence }
+        return intervalMinutes > 0
     }
 
     /// Decode tolerance (additive-contract requirement): policies persisted by
@@ -86,6 +108,8 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
         deferWhenOffline = try container.decodeIfPresent(Bool.self, forKey: .deferWhenOffline) ?? false
         activeWindowStartMinute = try container.decodeIfPresent(Int.self, forKey: .activeWindowStartMinute)
         activeWindowEndMinute = try container.decodeIfPresent(Int.self, forKey: .activeWindowEndMinute)
+        cadence = try container.decodeIfPresent(String.self, forKey: .cadence)
+        timeOfDayMinutes = try container.decodeIfPresent(Int.self, forKey: .timeOfDayMinutes)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -95,6 +119,8 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
         case deferWhenOffline
         case activeWindowStartMinute
         case activeWindowEndMinute
+        case cadence
+        case timeOfDayMinutes
     }
 }
 

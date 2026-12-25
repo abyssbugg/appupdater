@@ -124,7 +124,9 @@ public struct UpdateCheckEngine: Sendable {
 
         let resolved = VersionOracle().resolve(
             candidates: candidates,
-            installedShortVersion: app.shortVersion
+            installedShortVersion: app.shortVersion,
+            installedBundleVersion: app.bundleVersion,
+            installedBundleIdentifier: app.bundleIdentifier
         )
         // Stamp WHEN this app was checked: `InstalledApp.checkedAt` existed but
         // was never set, so "Recently Checked" sorting and the detail pane's
@@ -140,23 +142,119 @@ public struct UpdateCheckEngine: Sendable {
         return verifiedInstalls?.apply(to: check) ?? check
     }
 
-    /// Check many apps concurrently (TaskGroup), returning results in INPUT order so
-    /// reports stay deterministic regardless of completion order.
-    public func checkAll(apps: [InstalledApp]) async -> [UpdateCheck] {
+    /// Check many apps with BOUNDED concurrency and an OVERALL deadline,
+    /// returning results in INPUT order so reports stay deterministic.
+    ///
+    /// - `maxConcurrent`: maximum in-flight app checks (default 6; clamped to
+    ///   at least 1). A sliding window keeps the pipeline full without
+    ///   fanning out one task per app.
+    /// - `deadline`: overall wall-clock budget in seconds (default 180; nil =
+    ///   no deadline). Apps that do not finish in time are returned as honest
+    ///   partial results: verdict "failed" with a deadline failure note.
+    ///   A timed-out check task is cancelled; the caller gets the partial
+    ///   result set immediately rather than waiting for a hung source.
+    public func checkAll(
+        apps: [InstalledApp],
+        maxConcurrent: Int = 6,
+        deadline: TimeInterval? = 180
+    ) async -> [UpdateCheck] {
+        guard !apps.isEmpty else { return [] }
+        let limit = max(1, min(maxConcurrent, apps.count))
+        let deadlineDate = deadline.map { Date().addingTimeInterval(max(0, $0)) }
         var landing: [UpdateCheck?] = Array(repeating: nil, count: apps.count)
+        var nextIndex = 0
+
+        func remaining() -> TimeInterval? {
+            deadlineDate.map { max(0, $0.timeIntervalSinceNow) }
+        }
+
         await withTaskGroup(of: (Int, UpdateCheck).self) { group in
-            for (index, app) in apps.enumerated() {
-                group.addTask { [self] in (index, await check(app: app)) }
+            func addTask(_ index: Int) {
+                let app = apps[index]
+                group.addTask { [self] in
+                    if let remaining = remaining(), remaining <= 0 {
+                        return (index, Self.deadlineCheck(app: app, deadline: deadline))
+                    }
+                    if let check = await checkWithTimeout(app: app, timeout: remaining()) {
+                        return (index, check)
+                    }
+                    return (index, Self.deadlineCheck(app: app, deadline: deadline))
+                }
             }
-            for await (index, check) in group {
+
+            while nextIndex < limit {
+                addTask(nextIndex)
+                nextIndex += 1
+            }
+            while let (index, check) = await group.next() {
                 landing[index] = check
+                if nextIndex < apps.count {
+                    if let remaining = remaining(), remaining <= 0 {
+                        while nextIndex < apps.count {
+                            landing[nextIndex] = Self.deadlineCheck(
+                                app: apps[nextIndex], deadline: deadline)
+                            nextIndex += 1
+                        }
+                    } else {
+                        addTask(nextIndex)
+                        nextIndex += 1
+                    }
+                }
             }
         }
-        // The group guarantees every index lands; the nil-fallback keeps the mapping total
-        // even if a task were cancelled mid-flight, and shows up honestly as "unknown".
+
         return landing.enumerated().map { index, check in
-            check ?? UpdateCheck(app: apps[index], candidates: [], failures: [], resolved: nil)
+            check ?? Self.deadlineCheck(app: apps[index], deadline: deadline)
         }
+    }
+
+    /// Runs one app check under an optional per-app timeout. The timeout is
+    /// enforced with an unstructured task + one-shot gate so a source that
+    /// ignores cancellation cannot hold the whole batch past the deadline.
+    private func checkWithTimeout(app: InstalledApp, timeout: TimeInterval?) async -> UpdateCheck? {
+        guard let timeout else { return await check(app: app) }
+        guard timeout > 0 else { return nil }
+        let gate = CheckRaceGate()
+        return await withCheckedContinuation { continuation in
+            let work = Task { [self] in
+                let result = await check(app: app)
+                if gate.claim() {
+                    continuation.resume(returning: result)
+                }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                if gate.claim() {
+                    work.cancel()
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    private static func deadlineCheck(app: InstalledApp, deadline: TimeInterval?) -> UpdateCheck {
+        let budget = deadline.map { String(format: "%.1f", $0) } ?? "unknown"
+        return UpdateCheck(
+            app: app,
+            candidates: [],
+            failures: [CheckSourceFailure(
+                kind: .unknown,
+                message: "check deadline exceeded (\(budget)s overall budget) — partial result")],
+            resolved: nil)
+    }
+}
+
+/// One-shot race gate for the per-app deadline (thread-safe, Sendable).
+private final class CheckRaceGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
     }
 }
 

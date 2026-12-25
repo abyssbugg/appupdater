@@ -168,10 +168,71 @@ public struct ScheduleEngine: Sendable {
     ///   function never clamps to `now`; recognizing "overdue now" is the loop's
     ///   decision (decision points: catch-up at start, grid-skip without it).
     public func nextFire(at lastFireAt: Date?, policy: SchedulePolicy, from now: Date) -> Date? {
+        if let cadence = policy.cadence {
+            if cadence == "manual" { return nil }
+            if policy.usesCalendarCadence {
+                let reference = lastFireAt ?? now
+                return Self.nextCalendarOccurrence(
+                    after: reference,
+                    cadence: cadence,
+                    minutes: Self.clampedTimeOfDay(policy.timeOfDayMinutes))
+            }
+        }
         guard policy.intervalMinutes > 0 else { return nil }
         let intervalSeconds = TimeInterval(max(15, policy.intervalMinutes)) * 60
         guard let last = lastFireAt else { return now }
         return last.addingTimeInterval(intervalSeconds)
+    }
+
+    /// Local minute-of-day clamped to 0...1439.
+    static func clampedTimeOfDay(_ minutes: Int?) -> Int {
+        min(max(minutes ?? 0, 0), 1_439)
+    }
+
+    /// Next calendar occurrence strictly after `reference` at the local
+    /// minute-of-day. Daily: next matching time; weekly: same weekday as the
+    /// reference; monthly: same day-of-month as the reference.
+    static func nextCalendarOccurrence(
+        after reference: Date, cadence: String, minutes: Int, calendar: Calendar = .current
+    ) -> Date? {
+        var components = DateComponents()
+        components.hour = minutes / 60
+        components.minute = minutes % 60
+        components.second = 0
+        switch cadence {
+        case "weekly":
+            components.weekday = calendar.component(.weekday, from: reference)
+        case "monthly":
+            components.day = calendar.component(.day, from: reference)
+        default:
+            break
+        }
+        return calendar.nextDate(
+            after: reference,
+            matching: components,
+            matchingPolicy: .nextTime)
+    }
+
+    /// Next future slot for either interval or calendar cadence. Used by the
+    /// loop's skip paths so a skipped calendar slot advances to the next
+    /// matching calendar occurrence, not a fixed interval.
+    static func nextSlot(after slot: Date, policy: SchedulePolicy, relativeTo now: Date) -> Date {
+        if policy.usesCalendarCadence {
+            let minutes = clampedTimeOfDay(policy.timeOfDayMinutes)
+            var candidate = slot
+            while candidate <= now {
+                guard let next = nextCalendarOccurrence(
+                    after: candidate, cadence: policy.cadence ?? "daily", minutes: minutes) else {
+                    return now.addingTimeInterval(60)
+                }
+                candidate = next
+            }
+            return candidate
+        }
+        return firstFutureSlot(
+            after: slot,
+            intervalSeconds: TimeInterval(max(15, policy.intervalMinutes)) * 60,
+            relativeTo: now)
     }
 
     /// The fire-call argument, computed from the caller's rule-filtered list:
@@ -304,11 +365,10 @@ public struct ScheduleEngine: Sendable {
 
         emit(ScheduleSnapshot(policy: policy, state: state))
 
-        guard policy.intervalMinutes > 0 else {
+        guard policy.isScheduled else {
             finish()
             return
         }
-        let effectiveInterval = TimeInterval(max(15, policy.intervalMinutes)) * 60
 
         while !Task.isCancelled {
             let now = clock()
@@ -326,18 +386,15 @@ public struct ScheduleEngine: Sendable {
 
             if dueAt <= now {
                 if policy.skipOnBattery && isOnBattery() {
-                    slot = Self.firstFutureSlot(
-                        after: dueAt, intervalSeconds: effectiveInterval, relativeTo: now)
+                    slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: now)
                     continue
                 }
                 if policy.deferWhenOffline && !isOnline() {
-                    slot = Self.firstFutureSlot(
-                        after: dueAt, intervalSeconds: effectiveInterval, relativeTo: now)
+                    slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: now)
                     continue
                 }
                 if !Self.isInsideActiveWindow(now, policy: policy) {
-                    slot = Self.firstFutureSlot(
-                        after: dueAt, intervalSeconds: effectiveInterval, relativeTo: now)
+                    slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: now)
                     continue
                 }
                 if anchor == nil {
@@ -363,8 +420,7 @@ public struct ScheduleEngine: Sendable {
                         autoCheckBundleIDs: autoCheckBundleIDs, emit: emit)
                     slot = nil
                 } else {
-                    slot = Self.firstFutureSlot(
-                        after: dueAt, intervalSeconds: effectiveInterval, relativeTo: now)
+                    slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: now)
                 }
                 continue
             }
@@ -379,18 +435,15 @@ public struct ScheduleEngine: Sendable {
             let wokeAt = clock()
             guard wokeAt >= dueAt else { continue }
             if policy.skipOnBattery && isOnBattery() {
-                slot = Self.firstFutureSlot(
-                    after: dueAt, intervalSeconds: effectiveInterval, relativeTo: wokeAt)
+                slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: wokeAt)
                 continue
             }
             if policy.deferWhenOffline && !isOnline() {
-                slot = Self.firstFutureSlot(
-                    after: dueAt, intervalSeconds: effectiveInterval, relativeTo: wokeAt)
+                slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: wokeAt)
                 continue
             }
             if !Self.isInsideActiveWindow(wokeAt, policy: policy) {
-                slot = Self.firstFutureSlot(
-                    after: dueAt, intervalSeconds: effectiveInterval, relativeTo: wokeAt)
+                slot = Self.nextSlot(after: dueAt, policy: policy, relativeTo: wokeAt)
                 continue
             }
             (state, anchor) = await attemptFire(

@@ -27,4 +27,9 @@ final class SelfUpdateCoordinator {
     var canCheckForUpdates: Bool {
         controller.updater.canCheckForUpdates
     }
+
+    var automaticallyChecksForUpdates: Bool {
+        get { controller.updater.automaticallyChecksForUpdates }
+        set { controller.updater.automaticallyChecksForUpdates = newValue }
+    }
 }

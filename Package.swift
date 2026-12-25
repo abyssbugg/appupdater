@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "AppUpdaterCore", targets: ["AppUpdaterCore"]),
         .executable(name: "AppUpdaterApp", targets: ["AppUpdaterApp"]),
         .executable(name: "appupdater-cli", targets: ["appupdater-cli"]),
+        .executable(name: "AppUpdaterHelper", targets: ["AppUpdaterHelper"]),
     ],
     dependencies: [
         // Self-update ONLY (LOCKED decision 8). Pinned exactly for reproducible
@@ -24,11 +25,18 @@ let package = Package(
             dependencies: [
                 "AppUpdaterCore",
                 .product(name: "Sparkle", package: "Sparkle"),
-            ]
+            ],
+            resources: [.process("Resources")]
         ),
         // Scriptable surface: scan + live-check with honest JSON reports (Phase 2 gate instrument).
         .executableTarget(
             name: "appupdater-cli",
+            dependencies: ["AppUpdaterCore"]
+        ),
+        // Privileged helper executable — BUILT-DORMANT (T18): speaks the
+        // HelperRequest/HelperResponse contract, never executes installer(8).
+        .executableTarget(
+            name: "AppUpdaterHelper",
             dependencies: ["AppUpdaterCore"]
         ),
         .testTarget(name: "AppUpdaterCoreTests", dependencies: ["AppUpdaterCore"]),

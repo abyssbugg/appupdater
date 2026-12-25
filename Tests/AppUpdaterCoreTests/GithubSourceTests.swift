@@ -431,6 +431,35 @@ struct GithubSourceTests {
         #expect(info?.downloadURL?.lastPathComponent == "Alpha.dmg")
     }
 
+    @Test func windowsAndLinuxAssetsAreNeverPicked() async throws {
+        GithubStubURLProtocol.reset()
+        let assets: [(name: String, url: String)] = [
+            ("App-win32-arm64.zip", "https://github.com/o/r/releases/download/v1.4.2/App-win32-arm64.zip"),
+            ("App-linux-x64.zip", "https://github.com/o/r/releases/download/v1.4.2/App-linux-x64.zip"),
+        ]
+        GithubStubURLProtocol.stub(releaseJSON(assets: assets), forURL: apiURL())
+
+        let source = GithubSource(pinnedOwner: "o", pinnedRepo: "r", directory: makeTempDirectory(), session: makeSession())
+        let info = try await source.fetchUpdateInfo(for: makeApp())
+
+        #expect(info != nil)
+        #expect(info?.downloadURL == nil)
+    }
+
+    @Test func macAssetBeatsWindowsAsset() async throws {
+        GithubStubURLProtocol.reset()
+        let assets: [(name: String, url: String)] = [
+            ("App-win32-arm64.zip", "https://github.com/o/r/releases/download/v1.4.2/App-win32-arm64.zip"),
+            ("App-mac-arm64.zip", "https://github.com/o/r/releases/download/v1.4.2/App-mac-arm64.zip"),
+        ]
+        GithubStubURLProtocol.stub(releaseJSON(assets: assets), forURL: apiURL())
+
+        let source = GithubSource(pinnedOwner: "o", pinnedRepo: "r", directory: makeTempDirectory(), session: makeSession())
+        let info = try await source.fetchUpdateInfo(for: makeApp())
+
+        #expect(info?.downloadURL?.lastPathComponent == "App-mac-arm64.zip")
+    }
+
     // (17) HTTPS floor: a non-https asset URL is skipped from the pick, so a
     // plain-http .dmg loses to an https .zip.
     @Test func nonHTTPSAssetSkippedFromPick() async throws {
@@ -625,6 +654,51 @@ struct GithubSourceTests {
         }
     }
 
+    @Test func pageFirstReadsReleasePageBeforeAPI() async throws {
+        GithubStubURLProtocol.reset()
+        let pageURL = "https://github.com/o/r/releases/latest"
+        GithubStubURLProtocol.stub(
+            #"<html><a href="/o/r/releases/tag/v3.0.0">v3.0.0</a></html>"#,
+            forURL: pageURL)
+        let assetsURL = "https://github.com/o/r/releases/expanded_assets/v3.0.0"
+        GithubStubURLProtocol.stub(
+            #"<li data-view-component="true" class="Box-row"><a href="/o/r/releases/download/v3.0.0/App-3.0.0-arm64.dmg">App</a></li>"#,
+            forURL: assetsURL)
+
+        let source = GithubSource(
+            pinnedOwner: "o", pinnedRepo: "r", directory: makeTempDirectory(),
+            session: makeSession(), pageFirst: true)
+        let info = try await source.fetchUpdateInfo(for: makeApp())
+
+        #expect(info?.newestShortVersion == "v3.0.0")
+        #expect(info?.downloadURL?.absoluteString
+            == "https://github.com/o/r/releases/download/v3.0.0/App-3.0.0-arm64.dmg")
+        #expect(!GithubStubURLProtocol.recordedRequests.contains { $0.url.host == "api.github.com" })
+    }
+
+    @Test func rateLimitFallsBackToReleasePage() async throws {
+        GithubStubURLProtocol.reset()
+        GithubStubURLProtocol.stub("", status: 403, headers: ["X-RateLimit-Remaining": "0"], forURL: apiURL())
+        let pageURL = "https://github.com/o/r/releases/latest"
+        GithubStubURLProtocol.stub(
+            #"<html><a href="/o/r/releases/tag/v2.0.0">v2.0.0</a></html>"#,
+            forURL: pageURL)
+        let assetsURL = "https://github.com/o/r/releases/expanded_assets/v2.0.0"
+        let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        GithubStubURLProtocol.stub(
+            #"<li data-view-component="true" class="Box-row"><a href="/o/r/releases/download/v2.0.0/App-2.0.0-arm64.dmg">App</a><span>"# + digest + #"</span></li>"#,
+            forURL: assetsURL)
+
+        let source = GithubSource(pinnedOwner: "o", pinnedRepo: "r", directory: makeTempDirectory(), session: makeSession())
+        let info = try await source.fetchUpdateInfo(for: makeApp())
+
+        #expect(info?.newestShortVersion == "v2.0.0")
+        #expect(info?.downloadURL?.absoluteString
+            == "https://github.com/o/r/releases/download/v2.0.0/App-2.0.0-arm64.dmg")
+        #expect(info?.sha256Hex == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        #expect(info?.sourceDetail?.contains("release page") == true)
+    }
+
     // (27) 403 with remaining NOT "0" (or header absent) stays an honest
     // nil — only the exhausted-limit case throws.
     @Test func rateLimitNonZeroRemainingHonestNil() async throws {
@@ -648,5 +722,64 @@ struct GithubSourceTests {
         #expect(GithubSource.releaseDate(from: nil) == nil)
         #expect(GithubSource.releaseDate(from: "") == nil)
         #expect(GithubSource.releaseDate(from: "not a date") == nil)
+    }
+
+    // (29) Bundle-link discovery: apps without a Sparkle feed still yield
+    // GitHub candidates from their Info.plist/executable strings, scored by
+    // vendor/app affinity (Tern, magpie).
+    @Test func bundleScanDiscoversVendorReposAndScoresReleasesRepo() throws {
+        let root = makeTempDirectory()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func makeBundle(name: String, bundleID: String, executableText: String) throws -> URL {
+            let app = root.appendingPathComponent("\(name).app", isDirectory: true)
+            let contents = app.appendingPathComponent("Contents", isDirectory: true)
+            let macOS = contents.appendingPathComponent("MacOS", isDirectory: true)
+            try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>\(bundleID)</string>
+            <key>CFBundleName</key><string>\(name)</string>
+            <key>CFBundleExecutable</key><string>\(name)</string>
+            </dict></plist>
+            """
+            try plist.write(to: contents.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
+            try executableText.write(to: macOS.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            return app
+        }
+
+        let tern = try makeBundle(
+            name: "Tern", bundleID: "com.stencilhq.tern",
+            executableText: "https://github.com/random/unrelated https://github.com/stencil-hq/tern")
+        let ternRefs = GithubSource.repoRefs(
+            fromBundlePath: tern.path, appName: "Tern", bundleIdentifier: "com.stencilhq.tern")
+        #expect(ternRefs.first?.slug == "stencil-hq/tern")
+
+        let magpie = try makeBundle(
+            name: "magpie", bundleID: "com.yetone.magpie",
+            executableText: "https://github.com/yetone/magpie https://github.com/yetone/magpie-releases")
+        let magpieRefs = GithubSource.repoRefs(
+            fromBundlePath: magpie.path, appName: "magpie", bundleIdentifier: "com.yetone.magpie")
+        #expect(magpieRefs.first?.slug == "yetone/magpie-releases")
+
+        let app = InstalledApp(
+            bundleIdentifier: "com.stencilhq.tern", name: "Tern", path: tern.path)
+        #expect(GithubSource.defaultHarvest(for: app).first?.slug == "stencil-hq/tern")
+
+        let plain = try makeBundle(name: "Plain", bundleID: "com.example.plain", executableText: "no links")
+        #expect(GithubSource.repoRefs(
+            fromBundlePath: plain.path, appName: "Plain", bundleIdentifier: "com.example.plain").isEmpty)
+
+        let external = root.appendingPathComponent("external-cli")
+        try "https://github.com/anthropics/claude-code".write(to: external, atomically: true, encoding: .utf8)
+        let wrapper = try makeBundle(name: "Wrapper", bundleID: "com.anthropic.wrapper", executableText: "placeholder")
+        let wrapperExecutable = wrapper.appendingPathComponent("Contents/MacOS/Wrapper")
+        try FileManager.default.removeItem(at: wrapperExecutable)
+        try FileManager.default.createSymbolicLink(at: wrapperExecutable, withDestinationURL: external)
+        #expect(GithubSource.repoRefs(
+            fromBundlePath: wrapper.path, appName: "Wrapper", bundleIdentifier: "com.anthropic.wrapper").isEmpty)
     }
 }

@@ -35,16 +35,65 @@
 import CryptoKit
 import Foundation
 
+/// Progress report for one download attempt.
+public struct DownloadProgress: Sendable, Equatable {
+    public let bytesReceived: Int64
+    public let totalBytes: Int64?
+    public let attempt: Int
+
+    public init(bytesReceived: Int64, totalBytes: Int64?, attempt: Int) {
+        self.bytesReceived = bytesReceived
+        self.totalBytes = totalBytes
+        self.attempt = attempt
+    }
+
+    public var fractionCompleted: Double? {
+        guard let totalBytes, totalBytes > 0 else { return nil }
+        return min(1.0, Double(bytesReceived) / Double(totalBytes))
+    }
+}
+
+private enum TransientDownloadFailure: Error {
+    case http(status: Int, url: String)
+    case contentLength(declared: Int64, received: Int64, status: Int, url: String)
+    case resetPartial
+
+    var asURLError: URLError {
+        switch self {
+        case .http(let status, let url):
+            return URLError(.badServerResponse, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP \(status) status not accepted for \(url)",
+            ])
+        case .contentLength(let declared, let received, let status, let url):
+            return URLError(.badServerResponse, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP \(status) content-length mismatch: declared \(declared) bytes, received \(received) for \(url)",
+            ])
+        case .resetPartial:
+            return URLError(.badServerResponse, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP 416 range not satisfiable — restarting download",
+            ])
+        }
+    }
+}
+
 /// Downloads an update artifact into a staging directory and verifies it
 /// against the source-provided sha256 (and the zip magic for zips).
 public struct UpdateDownloader: Sendable {
 
     private let session: URLSession
+    private let maxAttempts: Int
+    private let retryBaseDelay: TimeInterval
 
     /// Injectable for testing (hermetic URLSessionConfiguration +
     /// URLProtocol stubs); default `.shared` — mirrors CaskSource's seam.
-    public init(session: URLSession = .shared) {
+    public init(
+        session: URLSession = .shared,
+        maxAttempts: Int = 3,
+        retryBaseDelay: TimeInterval = 0.5
+    ) {
         self.session = session
+        self.maxAttempts = max(1, maxAttempts)
+        self.retryBaseDelay = max(0, retryBaseDelay)
     }
 
     private static let userAgent = "AppUpdater/0.1 (macOS)"
@@ -65,13 +114,23 @@ public struct UpdateDownloader: Sendable {
     ///   1. nil downloadURL              → InstallerError.unsupportedArtifact
     ///   2. non-https scheme             → InstallerError.httpsRequired (no request)
     ///   3. unmapped file extension      → InstallerError.unsupportedArtifact (no request)
-    ///   4. sha256 missing/whitespace    → InstallerError.sha256Missing   (no request)
+    ///   4. no sha256 AND no EdDSA proof → InstallerError.sha256Missing   (no request)
     ///   5. non-2xx HTTP status (404…)   → URLError(.badServerResponse)    (file never created)
     ///   6. Content-Length ≠ received    → URLError(.badServerResponse)    (file removed)
     ///   7. digest mismatch              → InstallerError.sha256Mismatch   (file removed)
-    ///   8. zip NOT starting PK\x03\x04 / pkg NOT starting "xar!"
+    ///   8. EdDSA invalid                → InstallerError.edSignatureInvalid (file removed)
+    ///   9. zip NOT starting PK\x03\x04 / pkg NOT starting "xar!"
     ///                                 → InstallerError.magicMismatch   (file removed)
-    public func downloadAndVerify(from update: UpdateInfo, into dir: URL) async throws -> DownloadedUpdate {
+    ///
+    /// Reliability (T13): transient network/5xx/429/408 failures retry with
+    /// exponential backoff; a partial file is resumed with an HTTP Range
+    /// request when the server answers 206. Verification failures are never
+    /// retried. Progress is reported per flushed chunk.
+    public func downloadAndVerify(
+        from update: UpdateInfo,
+        into dir: URL,
+        progress: (@Sendable (DownloadProgress) -> Void)? = nil
+    ) async throws -> DownloadedUpdate {
         guard let url = update.downloadURL else {
             throw InstallerError.unsupportedArtifact(reason: "missing download URL")
         }
@@ -89,102 +148,286 @@ public struct UpdateDownloader: Sendable {
         // Digest comparisons are case-insensitive hex: normalize BOTH sides
         // before comparing whatever formatting the source used.
         let expectedHex = Checksum.normalizeHex(update.sha256Hex ?? "")
-        guard !expectedHex.isEmpty else {
+        let edSignature = update.edSignature?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let edPublicKey = update.edPublicKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasEdDSA = !edSignature.isEmpty && !edPublicKey.isEmpty
+        guard !expectedHex.isEmpty || hasEdDSA else {
+            if !edSignature.isEmpty || !edPublicKey.isEmpty {
+                throw InstallerError.edSignatureMissing(
+                    what: edSignature.isEmpty ? "sparkle:edSignature" : "SUPublicEDKey")
+            }
             throw InstallerError.sha256Missing(what: update.source.rawValue)
         }
 
+        let stagedURL = dir.appendingPathComponent(Self.stagedFilename(from: url, kind: kind))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: stagedURL)
+
+        var lastError: Error = InstallerError.unsupportedArtifact(reason: "download did not run")
+        let attempts = max(1, maxAttempts)
+        for attempt in 1...attempts {
+            do {
+                let context = AttemptContext(
+                    url: url,
+                    kind: kind,
+                    stagedURL: stagedURL,
+                    expectedHex: expectedHex,
+                    edSignature: edSignature,
+                    edPublicKey: edPublicKey,
+                    hasEdDSA: hasEdDSA,
+                    progress: progress)
+                return try await attemptDownload(context, attempt: attempt)
+            } catch {
+                lastError = error
+                let transient = Self.isTransient(error)
+                if transient, attempt < attempts {
+                    if case TransientDownloadFailure.resetPartial = error {
+                        try? FileManager.default.removeItem(at: stagedURL)
+                    }
+                    let delay = retryBaseDelay * pow(2.0, Double(attempt - 1))
+                    if delay > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    }
+                    continue
+                }
+                try? FileManager.default.removeItem(at: stagedURL)
+                throw Self.finalError(from: error)
+            }
+        }
+        try? FileManager.default.removeItem(at: stagedURL)
+        throw Self.finalError(from: lastError)
+    }
+
+    private struct AttemptContext: Sendable {
+        let url: URL
+        let kind: InstallKind
+        let stagedURL: URL
+        let expectedHex: String
+        let edSignature: String
+        let edPublicKey: String
+        let hasEdDSA: Bool
+        let progress: (@Sendable (DownloadProgress) -> Void)?
+    }
+
+    private func attemptDownload(
+        _ context: AttemptContext,
+        attempt: Int
+    ) async throws -> DownloadedUpdate {
+        let url = context.url
+        let kind = context.kind
+        let stagedURL = context.stagedURL
+        let expectedHex = context.expectedHex
+        let edSignature = context.edSignature
+        let edPublicKey = context.edPublicKey
+        let hasEdDSA = context.hasEdDSA
+        let progress = context.progress
+        let existingSize = (try? FileManager.default.attributesOfItem(
+            atPath: stagedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
         var request = URLRequest(url: url)
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        if existingSize > 0 {
+            request.setValue("bytes=\(existingSize)-", forHTTPHeaderField: "Range")
+        }
 
-        // HTTPS floor across REDIRECTS (LOCKED decision 6): the task delegate
-        // refuses any hop to a non-https URL before that request is made (the
-        // 3xx is then delivered as the final response and refused below as
-        // non-2xx); the final-URL check is defense in depth.
         let (stream, response) = try await session.bytes(for: request, delegate: HTTPSOnlyRedirectDelegate())
         guard let http = response as? HTTPURLResponse else {
-            throw Self.downloadFailed(status: -1, url: url.absoluteString, detail: "did not receive an HTTP response")
+            throw URLError(.badServerResponse)
         }
         if let finalURL = http.url, finalURL.scheme?.lowercased() != "https" {
             throw InstallerError.httpsRequired(url: finalURL.absoluteString)
         }
-        // Non-2xx (404s included) throws BEFORE the staging file exists —
-        // nothing is ever written for a status we do not accept.
-        guard (200..<300).contains(http.statusCode) else {
-            throw Self.downloadFailed(status: http.statusCode, url: url.absoluteString, detail: "status not accepted")
-        }
-        // Missing or unparseable Content-Length (chunked responses) → no cross-check.
-        let declaredLength = Int64(http.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) } ?? -1)
 
-        let stagedURL = dir.appendingPathComponent(Self.stagedFilename(from: url, kind: kind))
-        do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            // A leftover from an aborted prior run could tail PAST the fresh
-            // write (we write from offset 0 over old bytes); start from
-            // nothing so the staged file is exactly the received stream.
+        let status = http.statusCode
+        if status == 416 {
+            throw TransientDownloadFailure.resetPartial
+        }
+        if status == 408 || status == 429 || (500...599).contains(status) {
+            throw TransientDownloadFailure.http(status: status, url: url.absoluteString)
+        }
+        guard status == 200 || status == 206 else {
+            throw Self.downloadFailed(status: status, url: url.absoluteString, detail: "status not accepted")
+        }
+
+        let resuming = status == 206 && existingSize > 0
+        if status == 206 && existingSize == 0 {
+            throw TransientDownloadFailure.resetPartial
+        }
+        var declaredTotal: Int64?
+        if resuming {
+            guard let range = http.value(forHTTPHeaderField: "Content-Range"),
+                  let parsed = Self.parseContentRange(range),
+                  parsed.start == existingSize else {
+                throw TransientDownloadFailure.resetPartial
+            }
+            declaredTotal = parsed.total
+        } else {
+            let declared = Int64(http.value(forHTTPHeaderField: "Content-Length") ?? "") ?? -1
+            declaredTotal = declared > 0 ? declared : nil
+        }
+
+        var hasher = SHA256()
+        var received: Int64 = resuming ? existingSize : 0
+        let handle: FileHandle
+        if resuming {
+            handle = try FileHandle(forWritingTo: stagedURL)
+            try handle.seekToEnd()
+        } else {
             try? FileManager.default.removeItem(at: stagedURL)
             FileManager.default.createFile(atPath: stagedURL.path, contents: nil)
-            let handle = try FileHandle(forWritingTo: stagedURL)
+            handle = try FileHandle(forWritingTo: stagedURL)
+        }
 
-            // Same Xcode-27-beta adaptation as Checksum.swift: the
-            // `Insecure.SHA256` spelling dropped from the SDK; top-level
-            // `SHA256` is the identical hash (it was an alias, nothing else).
-            var hasher = SHA256()
-            var received: Int64 = 0
-            var chunk = Data()
-            chunk.reserveCapacity(Self.streamChunkSize)
-            do {
-                for try await byte in stream {
-                    chunk.append(byte)
-                    if chunk.count >= Self.streamChunkSize {
+        var chunk = Data()
+        chunk.reserveCapacity(Self.streamChunkSize)
+        do {
+            for try await byte in stream {
+                chunk.append(byte)
+                if chunk.count >= Self.streamChunkSize {
+                    if resuming {
+                        try handle.write(contentsOf: chunk)
+                    } else {
                         hasher.update(data: chunk)
                         try handle.write(contentsOf: chunk)
-                        received += Int64(chunk.count)
-                        chunk.removeAll(keepingCapacity: true)
                     }
+                    received += Int64(chunk.count)
+                    progress?(DownloadProgress(
+                        bytesReceived: received, totalBytes: declaredTotal, attempt: attempt))
+                    chunk.removeAll(keepingCapacity: true)
                 }
-                if !chunk.isEmpty {
+            }
+            if !chunk.isEmpty {
+                if resuming {
+                    try handle.write(contentsOf: chunk)
+                } else {
                     hasher.update(data: chunk)
                     try handle.write(contentsOf: chunk)
-                    received += Int64(chunk.count)
                 }
-                try handle.close()
-            } catch {
-                // Disk or stream failure — surface so the outer catch cleans up.
-                try? handle.close()
-                throw error
+                received += Int64(chunk.count)
+                progress?(DownloadProgress(
+                    bytesReceived: received, totalBytes: declaredTotal, attempt: attempt))
             }
-
-            if declaredLength > 0, declaredLength != received {
-                throw Self.downloadFailed(
-                    status: http.statusCode,
-                    url: url.absoluteString,
-                    detail: "content-length mismatch: declared \(declaredLength) bytes, received \(received)"
-                )
+            try handle.close()
+        } catch {
+            // Flush whatever arrived before the stream failed so the next
+            // attempt can resume from the exact byte offset on disk.
+            if !chunk.isEmpty {
+                if resuming {
+                    try? handle.write(contentsOf: chunk)
+                } else {
+                    hasher.update(data: chunk)
+                    try? handle.write(contentsOf: chunk)
+                }
+                received += Int64(chunk.count)
+                progress?(DownloadProgress(
+                    bytesReceived: received, totalBytes: declaredTotal, attempt: attempt))
             }
+            try? handle.close()
+            throw error
+        }
 
-            let actualHex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        if let declaredTotal, declaredTotal != received {
+            throw TransientDownloadFailure.contentLength(
+                declared: declaredTotal, received: received, status: status, url: url.absoluteString)
+        }
+
+        let actualHex: String
+        if resuming {
+            actualHex = try Checksum.sha256Hex(ofFile: stagedURL)
+        } else {
+            actualHex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+        if !expectedHex.isEmpty {
             guard actualHex == expectedHex else {
                 throw InstallerError.sha256Mismatch(expected: expectedHex, actual: actualHex)
             }
-
-            // Magic sanity gate — zips + pkgs. DMGs have no leading magic:
-            // authenticity is confirmed at MOUNT time by the deploy lane
-            // (honest boundary, not a gap the installer papers over).
-            switch kind {
-            case .zip:
-                try Self.verifyZipMagic(at: stagedURL)
-            case .pkg:
-                try Self.verifyPKGMagic(at: stagedURL)
-            case .dmg:
-                break
-            }
-
-            return DownloadedUpdate(stagedURL: stagedURL, kind: kind, expectedSha256Hex: expectedHex)
-        } catch {
-            // ANY failure after the staging file was created removes it.
-            try? FileManager.default.removeItem(at: stagedURL)
-            throw error
         }
+        var edVerified = false
+        if hasEdDSA {
+            edVerified = try Self.verifyEdDSA(
+                signatureBase64: edSignature,
+                publicKeyBase64: edPublicKey,
+                fileURL: stagedURL)
+        }
+
+        switch kind {
+        case .zip:
+            try Self.verifyZipMagic(at: stagedURL)
+        case .pkg:
+            try Self.verifyPKGMagic(at: stagedURL)
+        case .dmg:
+            break
+        }
+
+        return DownloadedUpdate(
+            stagedURL: stagedURL,
+            kind: kind,
+            expectedSha256Hex: expectedHex.isEmpty ? nil : expectedHex,
+            computedSha256Hex: actualHex,
+            edSignatureVerified: edVerified)
+    }
+
+    private static func parseContentRange(_ raw: String) -> (start: Int64, total: Int64?)? {
+        // "bytes 100-199/200" or "bytes 100-199/*"
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }
+        let body = trimmed.dropFirst("bytes ".count)
+        let parts = body.split(separator: "/", maxSplits: 1)
+        guard parts.count == 2 else { return nil }
+        let rangePart = parts[0].split(separator: "-", maxSplits: 1)
+        guard rangePart.count == 2, let start = Int64(rangePart[0]) else { return nil }
+        let total = parts[1] == "*" ? nil : Int64(parts[1])
+        return (start, total)
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        if error is TransientDownloadFailure { return true }
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .timedOut, .networkConnectionLost, .cannotConnectToHost,
+             .notConnectedToInternet, .dnsLookupFailed, .dataNotAllowed,
+             .internationalRoamingOff, .callIsActive, .cannotFindHost:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func finalError(from error: Error) -> Error {
+        if let transient = error as? TransientDownloadFailure {
+            return transient.asURLError
+        }
+        return error
+    }
+
+    /// Verifies a Sparkle Ed25519 signature over the staged artifact bytes.
+    /// Strict base64 shapes: 32-byte public key, 64-byte signature.
+    static func verifyEdDSA(
+        signatureBase64: String,
+        publicKeyBase64: String,
+        fileURL: URL
+    ) throws -> Bool {
+        guard let signatureData = Data(base64Encoded: signatureBase64), signatureData.count == 64 else {
+            throw InstallerError.edSignatureInvalid(reason: "signature is not 64-byte base64")
+        }
+        guard let keyData = Data(base64Encoded: publicKeyBase64), keyData.count == 32 else {
+            throw InstallerError.edSignatureInvalid(reason: "SUPublicEDKey is not 32-byte base64")
+        }
+        let publicKey: Curve25519.Signing.PublicKey
+        do {
+            publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: keyData)
+        } catch {
+            throw InstallerError.edSignatureInvalid(reason: "SUPublicEDKey is not a valid Ed25519 key")
+        }
+        let payload: Data
+        do {
+            payload = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+        } catch {
+            throw InstallerError.edSignatureInvalid(reason: "could not read staged artifact: \(error)")
+        }
+        guard publicKey.isValidSignature(signatureData, for: payload) else {
+            throw InstallerError.edSignatureInvalid(reason: "Ed25519 signature does not verify against SUPublicEDKey")
+        }
+        return true
     }
 
     // MARK: - Mapping + static helpers (internal; test-visible via @testable)

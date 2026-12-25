@@ -366,6 +366,13 @@ public struct RuleStore: Sendable {
             clamped.activeWindowStartMinute = nil
             clamped.activeWindowEndMinute = nil
         }
+        if let cadence = policy.cadence,
+           !["manual", "daily", "weekly", "monthly"].contains(cadence) {
+            clamped.cadence = nil
+        }
+        if let minutes = policy.timeOfDayMinutes {
+            clamped.timeOfDayMinutes = min(max(minutes, 0), 1_439)
+        }
         return clamped
     }
 

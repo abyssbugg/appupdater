@@ -147,6 +147,9 @@ public enum AutoApplySkipReason: String, Codable, CaseIterable, Sendable, Hashab
     /// No download URL or an unrecognized extension — an unclassifiable
     /// artifact is never auto-applied.
     case artifactKindUnknown
+    /// No SHA-256 digest and no verifiable Sparkle EdDSA proof — the
+    /// verified install chain cannot authenticate the artifact.
+    case sha256Missing
     /// The download artifact's file name matches a documented
     /// installer-bundle signal (vendor/OS installers are not app updates).
     case installerBundleArtifact
@@ -382,25 +385,43 @@ public enum AutoApplyGate {
                     + "installer-bundle signal (\(finding.glob ? "*.install glob" : "exact") '\(matched)') — "
                     + "vendor/OS installers are not app updates and are never auto-applied")
         }
-        switch url.pathExtension.lowercased() {
-        case "dmg", "zip":
-            return nil // the verified user-space chain (decision 14: zip/dmg ONLY)
-        case "pkg":
-            return AutoApplySkip(
-                reason: .nonUserSpaceArtifact,
-                detail: "artifact '.pkg': pkg paths are NEVER auto-applied — the staged "
-                    + "owner-command flow is the only pkg path (decision 14, unchanged)")
-        case "tbz", "tgz":
-            return AutoApplySkip(
-                reason: .nonUserSpaceArtifact,
-                detail: "artifact '.\(url.pathExtension.lowercased())': archive kind outside the "
-                    + "verified user-space chain (decision 14 authorizes zip/dmg only)")
-        case let other:
-            return AutoApplySkip(
-                reason: .artifactKindUnknown,
-                detail: "artifact extension '.\(other)' is not a recognized kind — refusing to "
-                    + "auto-apply an unclassifiable artifact (verified chain installs zip/dmg only)")
+        // ONE kind resolver shared with the planner (query-hint URLs such as
+        // Warp's `?package=dmg` classify exactly as the executor will).
+        if let kind = InstallPlanner.kind(from: url) {
+            switch kind {
+            case .dmg, .zip:
+                break // the verified user-space chain (decision 14: zip/dmg ONLY)
+            case .pkg:
+                return AutoApplySkip(
+                    reason: .nonUserSpaceArtifact,
+                    detail: "artifact '.pkg': pkg paths are NEVER auto-applied — the staged "
+                        + "owner-command flow is the only pkg path (decision 14, unchanged)")
+            }
+        } else {
+            switch url.pathExtension.lowercased() {
+            case "tbz", "tgz":
+                return AutoApplySkip(
+                    reason: .nonUserSpaceArtifact,
+                    detail: "artifact '.\(url.pathExtension.lowercased())': archive kind outside the "
+                        + "verified user-space chain (decision 14 authorizes zip/dmg only)")
+            default:
+                return AutoApplySkip(
+                    reason: .artifactKindUnknown,
+                    detail: "artifact extension '.\(url.pathExtension.lowercased())' is not a recognized kind — refusing to "
+                        + "auto-apply an unclassifiable artifact (verified chain installs zip/dmg only)")
+            }
         }
+        let resolved = input.check.resolved
+        let hasSha256 = !((resolved?.sha256Hex ?? "").trimmingCharacters(in: .whitespacesAndNewlines)).isEmpty
+        let hasEdDSA = !((resolved?.edSignature ?? "").trimmingCharacters(in: .whitespacesAndNewlines)).isEmpty
+            && !((resolved?.edPublicKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)).isEmpty
+        guard hasSha256 || hasEdDSA else {
+            return AutoApplySkip(
+                reason: .sha256Missing,
+                detail: "resolved claim carries no SHA-256 digest and no verifiable Sparkle EdDSA proof — "
+                    + "the verified install chain cannot authenticate the artifact")
+        }
+        return nil
     }
 
     /// #10–#12: transient environment conditions (retryable — deliberately

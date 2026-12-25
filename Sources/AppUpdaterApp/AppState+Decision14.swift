@@ -62,7 +62,10 @@ extension AppState {
                 guard let update = check.resolved else { continue }
                 do {
                     let plan = try planner.plan(app: row.app, update: update)
-                    let installOutcome = try await InstallCoordinator().run(
+                    let installOutcome = try await InstallCoordinator(
+                        session: proxySession.session,
+                        allowForceQuit: forceQuitRunningApps
+                    ).run(
                         plan, stagingRoot: stagingRoot, backupsRoot: backupsRoot,
                         relaunchRequested: false)
                     recordVerifiedInstall(installOutcome)

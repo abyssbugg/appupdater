@@ -23,9 +23,15 @@ struct AppQuitTests {
         running: @escaping @MainActor @Sendable () -> [RunningRef],
         terminate: @escaping @MainActor @Sendable (RunningRef) -> Bool = { _ in true },
         opener: @escaping @MainActor @Sendable (URL) async throws -> Bool = { _ in true },
-        pollInterval: Duration = .milliseconds(10)
+        pollInterval: Duration = .milliseconds(10),
+        appleScriptQuit: @escaping @MainActor @Sendable (RunningRef) -> Bool = { _ in false },
+        forceTerminate: @escaping @MainActor @Sendable (RunningRef) -> Bool = { _ in false },
+        stageGrace: TimeInterval = 2
     ) -> AppTerminator {
-        AppTerminator(running: running, terminate: terminate, opener: opener, pollInterval: pollInterval)
+        AppTerminator(
+            running: running, terminate: terminate, opener: opener,
+            pollInterval: pollInterval, appleScriptQuit: appleScriptQuit,
+            forceTerminate: forceTerminate, stageGrace: stageGrace)
     }
 
     private func recorded(_ box: LockedBox<[RunningRef]>) -> [RunningRef] {
@@ -115,7 +121,7 @@ struct AppQuitTests {
         let result = try await terminator.quit(bundleIdentifier: sampleID, timeout: 5)
 
         #expect(result == true)
-        #expect(recorded(requests) == [first])  // first matching id, never the others
+        #expect(recorded(requests) == [first, second])  // T14: every matching instance swept
     }
 
     // MARK: - quit / timeout path
@@ -145,6 +151,134 @@ struct AppQuitTests {
         } catch {
             Issue.record("unexpected error type: \(error)")
         }
+    }
+
+    // MARK: - T14 escalation ladder + multi-instance sweep
+
+    @Test func appleScriptQuitSucceedsWithoutCallingTerminate() async throws {
+        let target = RunningRef(bundleIdentifier: sampleID, processIdentifier: 101)
+        let isRunning = LockedBox<Bool>(true)
+        let appleRequests = LockedBox<[RunningRef]>([])
+        let termRequests = LockedBox<[RunningRef]>([])
+        let terminator = makeTerminator(
+            running: { isRunning.with { $0 } ? [target] : [] },
+            terminate: { ref in termRequests.with { $0.append(ref); return true } },
+            pollInterval: .milliseconds(1),
+            appleScriptQuit: { ref in
+                appleRequests.with { $0.append(ref) }
+                isRunning.with { $0 = false }
+                return true
+            }
+        )
+
+        let outcome = try await terminator.quitWithOutcome(
+            bundleIdentifier: sampleID, timeout: 2, allowForceQuit: true)
+
+        #expect(outcome.wasRunning == true)
+        #expect(outcome.escalation == .appleScript)
+        #expect(outcome.instancesSwept == 1)
+        #expect(outcome.detail.contains("apple_script"))
+        #expect(recorded(appleRequests) == [target])
+        #expect(recorded(termRequests).isEmpty)
+    }
+
+    @Test func escalatesToTerminateWhenAppleScriptIgnored() async throws {
+        let target = RunningRef(bundleIdentifier: sampleID, processIdentifier: 102)
+        let isRunning = LockedBox<Bool>(true)
+        let appleRequests = LockedBox<[RunningRef]>([])
+        let termRequests = LockedBox<[RunningRef]>([])
+        let terminator = makeTerminator(
+            running: { isRunning.with { $0 } ? [target] : [] },
+            terminate: { ref in
+                termRequests.with { $0.append(ref) }
+                isRunning.with { $0 = false }
+                return true
+            },
+            pollInterval: .milliseconds(1),
+            appleScriptQuit: { ref in appleRequests.with { $0.append(ref); return true } },
+            stageGrace: 0.02
+        )
+
+        let outcome = try await terminator.quitWithOutcome(bundleIdentifier: sampleID, timeout: 2)
+
+        #expect(outcome.escalation == .terminate)
+        #expect(outcome.detail.contains("terminate"))
+        #expect(recorded(appleRequests) == [target])
+        #expect(recorded(termRequests) == [target])
+    }
+
+    @Test func forceTerminateRequiresExplicitOptIn() async throws {
+        let target = RunningRef(bundleIdentifier: sampleID, processIdentifier: 103)
+        let forceRequests = LockedBox<[RunningRef]>([])
+        let terminator = makeTerminator(
+            running: { [target] },
+            terminate: { _ in true },
+            pollInterval: .milliseconds(5),
+            appleScriptQuit: { _ in true },
+            forceTerminate: { ref in forceRequests.with { $0.append(ref); return true } },
+            stageGrace: 0.02
+        )
+
+        do {
+            _ = try await terminator.quitWithOutcome(
+                bundleIdentifier: sampleID, timeout: 0.15, allowForceQuit: false)
+            Issue.record("expected quitTimedOut without force opt-in")
+        } catch let error as InstallerError {
+            guard case .quitTimedOut = error else {
+                Issue.record("wrong error: \(error)")
+                return
+            }
+        }
+        #expect(recorded(forceRequests).isEmpty)
+    }
+
+    @Test func forceTerminateRunsOnlyWhenOptedInAndRecordsEscalation() async throws {
+        let target = RunningRef(bundleIdentifier: sampleID, processIdentifier: 104)
+        let isRunning = LockedBox<Bool>(true)
+        let forceRequests = LockedBox<[RunningRef]>([])
+        let terminator = makeTerminator(
+            running: { isRunning.with { $0 } ? [target] : [] },
+            terminate: { _ in true },
+            pollInterval: .milliseconds(1),
+            appleScriptQuit: { _ in true },
+            forceTerminate: { ref in
+                forceRequests.with { $0.append(ref) }
+                isRunning.with { $0 = false }
+                return true
+            },
+            stageGrace: 0.02
+        )
+
+        let outcome = try await terminator.quitWithOutcome(
+            bundleIdentifier: sampleID, timeout: 2, allowForceQuit: true)
+
+        #expect(outcome.escalation == .forceTerminate)
+        #expect(outcome.detail.contains("force_terminate"))
+        #expect(outcome.detail.contains("opt-in"))
+        #expect(recorded(forceRequests) == [target])
+    }
+
+    @Test func sweepsAllInstancesByProcessIdentifier() async throws {
+        let a = RunningRef(bundleIdentifier: sampleID, processIdentifier: 201)
+        let b = RunningRef(bundleIdentifier: sampleID, processIdentifier: 202)
+        let c = RunningRef(bundleIdentifier: sampleID, processIdentifier: 203)
+        let other = RunningRef(bundleIdentifier: "io.appupdater.tests.other", processIdentifier: 204)
+        let isRunning = LockedBox<Bool>(true)
+        let requests = LockedBox<[RunningRef]>([])
+        let terminator = makeTerminator(
+            running: { isRunning.with { $0 } ? [other, a, b, c] : [] },
+            terminate: { ref in
+                requests.with { $0.append(ref) }
+                isRunning.with { $0 = false }
+                return true
+            },
+            pollInterval: .milliseconds(1)
+        )
+
+        let outcome = try await terminator.quitWithOutcome(bundleIdentifier: sampleID, timeout: 2)
+
+        #expect(outcome.instancesSwept == 3)
+        #expect(recorded(requests) == [a, b, c])
     }
 
     // MARK: - shipped default wiring (smoke, still hermetic)

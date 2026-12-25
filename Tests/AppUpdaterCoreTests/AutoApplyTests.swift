@@ -42,12 +42,19 @@ struct AutoApplyTests {
         )
     }
 
-    private func makeClaim(downloadURL: String?) -> UpdateInfo {
+    private func makeClaim(
+        downloadURL: String?,
+        sha256Hex: String? = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        edSignature: String? = nil,
+        edPublicKey: String? = nil
+    ) -> UpdateInfo {
         UpdateInfo(
             source: .cask,
             newestShortVersion: "2.0",
             downloadURL: downloadURL.flatMap { URL(string: $0) },
-            sha256Hex: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            sha256Hex: sha256Hex,
+            edSignature: edSignature,
+            edPublicKey: edPublicKey,
             confidence: .high
         )
     }
@@ -290,6 +297,33 @@ struct AutoApplyTests {
         let decision = AutoApplyGate.decide(input)
         #expect(skipReason(decision) == .artifactKindUnknown)
         #expect(skipDetail(decision)?.contains("no download URL") == true)
+    }
+
+    @Test func missingSha256AndNoEdDSAProofRefuses() {
+        let claim = makeClaim(downloadURL: "https://releases.example.com/Example-2.0.zip", sha256Hex: nil)
+        let check = UpdateCheck(app: makeApp(), candidates: [claim], resolved: claim)
+        let decision = AutoApplyGate.decide(favorableInput(check: check))
+        #expect(skipReason(decision) == .sha256Missing)
+        #expect(skipDetail(decision)?.contains("SHA-256") == true)
+    }
+
+    @Test func edDSAOnlySparkleClaimApplies() {
+        let claim = makeClaim(
+            downloadURL: "https://releases.example.com/Example-2.0.zip",
+            sha256Hex: nil,
+            edSignature: String(repeating: "A", count: 88),
+            edPublicKey: String(repeating: "B", count: 44))
+        let check = UpdateCheck(app: makeApp(), candidates: [claim], resolved: claim)
+        #expect(AutoApplyGate.decide(favorableInput(check: check)) == .apply)
+    }
+
+    @Test func queryHintURLsUseSharedPlannerKindResolver() {
+        let dmg = makeCheck(downloadURL: "https://app.warp.dev/download/brew?version=1&package=dmg")
+        #expect(AutoApplyGate.decide(favorableInput(check: dmg)) == .apply)
+
+        let pkg = makeCheck(downloadURL: "https://vendor.example/download?package=pkg")
+        let decision = AutoApplyGate.decide(favorableInput(check: pkg))
+        #expect(skipReason(decision) == .nonUserSpaceArtifact)
     }
 
     // MARK: - #10–#12 Transient environment (retryable, matrix tail)

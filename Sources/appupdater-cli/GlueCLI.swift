@@ -39,6 +39,12 @@ extension CliMain {
         case "helper-status":
             try await runHelperStatus(appSupport: appSupport, outFile: outFile)
             return true
+        case "diagnostics":
+            let report = DiagnosticsCollector.collect(
+                appSupportDirectory: appSupport,
+                appVersion: "0.1.0")
+            try emit(report, outFile)
+            return true
         default:
             return false
         }

@@ -1,0 +1,54 @@
+Area,Test Suite/File,Coverage,Status,Gap/Priority,Evidence
+Scan,ScannerTests.swift,"Bundle parsing, Info.plist fixups, MAS receipt (missing real path)",Existing; gap,P0: add real receipt fixture,"E-028,E-018"
+Scan,ScanLocationTests.swift,Scan roots and custom locations,Existing,"P2: ~/Applications default, system app classification",E-028
+Scan,FeedDerivationTests.swift / FeedDerivationEngineTests.swift,AppCenter/DevMate/Hockey derivation,Existing; gap,P1: Sparkle.framework/known-feed/binary scan,"E-028,E-016"
+Scan,FileSystemMonitorTests.swift,FSEvents inventory refresh,Existing,—,E-028
+Scan,InfoProbeTests (in ScannerTests),Info.plist probing,Existing,—,E-028
+Engine,IntegrationTests.swift,End-to-end check flows,Existing; gap,P0: MAS/Sparkle current/Orca/Parallels cases,E-028
+Engine,CheckCacheStoreTests.swift,Check cache,Existing,—,E-028
+Engine,CheckCarryOverTests.swift,Carry-over across scans,Existing,—,E-028
+Engine,LiveFalsePositiveTests.swift,Live false-positive guards,Existing; gap,P0: add Orca/Muse/Brave/Parallels,E-028
+Versioning,VersionOracleTests.swift,"Numeric, zero-fill, leading zeros, suffix chain, hyphen, v prefix, garbage, overflow, precedence",Existing; gap,"P1: Parallels hyphen-build, Brave scheme, demo policy, numeric prerelease, Sparkle build-only",E-028
+Versioning,CaskVersionTests.swift,"Comma split, stable channel",Existing; gap,"P1: hyphen-build, Brave",E-028
+Versioning,VersionShortfallNoteTests.swift,Post-install shortfall note,Existing,—,E-028
+Sources/Cask,CaskSourceTests.swift,"Per-token cask source, contradiction checks",Existing; gap,P0: Orca/Muse exact bundle-ID,E-028
+Sources/Cask,CaskIndexTests.swift,Whole-index matching,Existing; gap,P0: Orca/Muse; P1: ExpressVPN installer artifact,E-028
+Sources/Cask,CaskDocumentClientParityTests.swift,Cask document client parity,Existing,—,E-028
+Sources/Cask,CaskPkgClaimTests.swift,PKG cask claims,Existing,—,E-028
+Sources/Sparkle,SparkleSourceTests.swift,"Appcast parsing, channel selection, current→nil",Existing; gap,"P0: current→current; P1: build-only, EdDSA metadata",E-028
+Sources/MAS,MASSourceTests.swift,"iTunes lookup, MAS source",Existing; gap,P0: end-to-end with real receipt,E-028
+Sources/GitHub,GithubSourceTests.swift,GitHub releases,Existing; gap,P1: bundle-link discovery (Tern),E-028
+Sources/Electron,ElectronSourceTests.swift,"app-update.yml, latest-mac.yml, asar",Existing; gap,"P1: arm64/universal/RELEASES.json, 404 attribution",E-028
+Sources/Manual,ManualSourceTests.swift,"Manual pins, no fallback",Existing,—,E-028
+Candidates,CandidateFilterTests.swift,"Candidate filtering, Mach-O arch",Existing,—,E-028
+Installer,InstallPlannerTests.swift,"Plan derivation, kind(from:)",Existing,—,E-028
+Installer,InstallCoordinatorTests.swift,"Hermetic real-disk apply, backup, refusal, hijack",Existing; gap,"P1: relaunch, signature verification, EdDSA",E-028
+Installer,DownloadTests.swift,"HTTPS-only, redirects, SHA-256",Existing; gap,P0: EdDSA; P1: proxy,E-028
+Installer,HTTPSRedirectFloorTests.swift,Redirect floor,Existing,—,E-028
+Installer,BackupTests.swift,"Backup/restore, retention",Existing,—,E-028
+Installer,DeployTests.swift,Deploy/swap,Existing; gap,P0: signature/team-ID verification,E-028
+Installer,AppQuitTests.swift,Quit running app,Existing,—,E-028
+Installer,MASAdoptTests.swift,MAS adoption,Existing,—,E-028
+Installer,VerifiedInstallLedgerTests.swift,Install ledger,Existing,—,E-028
+AutoApply,AutoApplyTests.swift,Gate/settings/outcomes,Existing; gap,"P0: UI wiring, sha256/query-hint checks",E-028
+Schedule,ScheduleEngineTests.swift,"Scheduled fires, catch-up, battery",Existing; gap,P1: offline deferral/active window surfaced,E-028
+Schedule,ScheduleFileStoreTests.swift,Schedule persistence,Existing,—,E-028
+Schedule,RuleStoreTests.swift,Rules persistence,Existing; gap,P1: duplicate bundle-ID rules,E-028
+Rules,RulePackWiringTests.swift / SignedRulePackTests.swift,Signed rule packs,Existing,—,E-028
+Brew,BrewDoctorTests.swift / BrewFormulaIndexStoreTests.swift / BrewPinsTests.swift / BrewPinWatcherTests.swift,Homebrew diagnostics/formula index/pins,Existing,P2: Packages tab/non-app software,E-028
+Networking,ProxySubsystemTests.swift,Proxy config/settings/monitor,Existing; gap,P1: proxy applied to Sparkle/Electron,E-028
+Notifications,NotificationActionTests.swift / NotificationDeciderTests.swift / NotificationNamesTests.swift,Notifications/actions,Existing,—,E-028
+SecurityPanel,SecPanelParseTests.swift / SecurityPanelLiveTests.swift,Security panel probes,Existing,—,E-028
+Storefront,StorefrontTests.swift / IOSAppOnMacTests.swift / SetappSupportTests.swift,Storefront/iOS-on-Mac/Setapp,Existing,—,E-028
+VendorWatch,VendorWatchTests.swift,Vendor installer staging/post-install rescan,Existing,—,E-028
+Terminal,TerminalScriptTests.swift,Terminal script builder,Existing,—,E-028
+PrivilegedHelper,HelperProtocolTests.swift / HelperActivationGateTests.swift / HelperInstallServiceTests.swift,Helper protocol/gate/service,Existing; gap,P2: helper executable target,E-028
+Migration,MigrationTests.swift,Settings migration,Existing,—,E-028
+UI,ListViewModelTests.swift / MenuDataTests.swift,List/menu view models,Existing; gap,"P1: menu-bar badge/submenu, installability-aware rows",E-028
+UI,GlueWireJSONTests.swift,Glue JSON wiring,Existing,—,E-028
+UI,UI view tests (views),SwiftUI views,Gap,"P1: honesty P0s, auto-apply UI, schedule depth, Update All confirmation","E-009,E-019"
+Performance,Benchmark harness,Scan/check/install timings,Gap,P2: add CLI --benchmark + CI,E-020
+Reliability,Timeout/cancellation tests,"Stalled network, partial results",Gap,P1: add stalled URLProtocol tests,E-020
+Reliability,Duplicate bundle-ID fixture,Two copies same bundle ID,Gap,P1: add,E-019
+Security,Signature/EdDSA fixtures,Signed/unsigned/tampered artifacts,Gap,P0: add,E-019
+Regression,Golden 65-app inventory,Real-world verdicts,Gap,P1: add golden suite,E-013

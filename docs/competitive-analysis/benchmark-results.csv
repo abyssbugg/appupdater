@@ -1,0 +1,23 @@
+Benchmark,Product,Metric,Value,Unit,Conditions,Status,Evidence
+swift test,AppUpdater,Test suite,920 tests / 80 suites passed,tests,"Debug, M1 16GB, single run, 61.3 s",MEASURED,E-028
+swift test duration,AppUpdater,Wall time,61.3,s,"Debug, M1 16GB",MEASURED,E-028
+CLI scan,AppUpdater,Apps inventoried,65,apps,Default /Applications + custom locations (none),MEASURED,E-012
+CLI check (65 apps),AppUpdater,Wall time,69.17,s,Network stalled on GitHub Pages/formulae.brew.sh (TCP SYN_SENT),MEASURED (stalled network),E-020
+CLI check (5 apps),AppUpdater,Wall time,65.3,s,Same stall; cask revalidation dominates,MEASURED (stalled network),E-020
+CLI check verdicts,AppUpdater,Distribution,45 current / 19 unknown / 1 update,apps,Same run; 1 update = Parallels false positive,MEASURED,"E-012,E-039"
+Cask index cache,AppUpdater,Presence,cask.json present,file,~/Library/Application Support/AppUpdater/,OBSERVED,E-012
+Network stall,AppUpdater,TCP state,SYN_SENT to 185.199.109-111.153:443,connections,lsof during check,OBSERVED,E-020
+Source timeouts,AppUpdater,Configured,15 s connect / 300 s resource (cask); 60 s default (Sparkle); no overall,s,Source review,OBSERVED (code),E-019
+MacUpdater scan,MacUpdater,Scan time,11 and 44,s,MacUpdater.log entries for 70 apps,OBSERVED (log),E-006
+Updatest snapshot,Updatest,Inventory size,68 apps / 205 formulae / system updates,items,launch_snapshot.json,OBSERVED,E-022
+Updatest brew cache,Updatest,Cache size,~20,MB,brew_api_cache.json + etag,OBSERVED,E-005
+Updatest launch time,Updatest,Cold/warm launch,UNMEASURED,s,Accessibility permission denied; no live UI launch,UNTESTED,E-021
+MacUpdater launch time,MacUpdater,Cold/warm launch,UNMEASURED,s,Accessibility permission denied; no live UI launch,UNTESTED,E-021
+AppUpdater launch time,AppUpdater,Cold/warm launch,UNMEASURED,s,build/ absent; not launched this session,UNTESTED,E-033
+Resident memory,All,Idle/scan/check,UNMEASURED,MB,No live UI launch,UNTESTED,E-021
+CPU usage,All,Idle/scan/check,UNMEASURED,%,No live UI launch,UNTESTED,E-021
+Network requests/bytes,All,Check,UNMEASURED,count/MB,No instrumentation,UNTESTED,—
+Install duration,All,Apply,UNMEASURED,s,No installs performed,UNTESTED,—
+Rollback duration,All,Restore,UNMEASURED,s,No rollbacks performed,UNTESTED,—
+Battery impact,All,Schedule,UNMEASURED,—,No instrumentation,UNTESTED,—
+UI responsiveness,All,Frame rate,UNMEASURED,fps,No live UI,UNTESTED,E-021

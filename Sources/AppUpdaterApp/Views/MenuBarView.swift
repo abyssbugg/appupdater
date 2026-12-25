@@ -2,58 +2,114 @@ import SwiftUI
 import AppKit
 import AppUpdaterCore
 
-/// Menu-bar surface: compact, status-first. Same contract as before —
-/// MenuData supplies Sections+IDs; the shell maps IDs to handlers exactly once.
+/// Menu-bar surface: Updatest's native menu shape.
+///   Updates (N) ▸ Apps / Packages / System groups (+ N more)
+///   Refresh ⌘R · Open AppUpdater… ⌘U · Settings… ⌘, · Check for Updates… · Quit ⌘Q
+/// While a check is running the top item becomes a disabled "Checking…".
 struct MenuBarView: View {
     let showMainWindow: () -> Void
     let checkForSelfUpdate: () -> Void
     @EnvironmentObject private var appState: AppState
+    @Environment(\.openSettings) private var openSettings
 
-    /// Updatest's native menu, in its order:
-    ///   App Updates (N) ▸ · Refresh · Open AppUpdater… · Settings… ·
-    ///   Check for Updates… (self-update) · Quit (exactly once).
-    /// Every action still routes through MenuData IDs → `handle(_:)`.
+    private let maxGroupItems = 6
+
     var body: some View {
-        let menu = appState.menuData
-        let pending = menu.pendingSection.updates
+        let apps = appState.pendingAppRows.sorted {
+            $0.app.name.lowercased() < $1.app.name.lowercased()
+        }
+        let packages = appState.menuBarPackageUpdates
+        let systems = appState.pendingSystemEntries
+        let total = apps.count + packages.count + systems.count
+
         Group {
-            Menu("App Updates (\(pending.count))") {
-                if pending.isEmpty {
-                    Text(checkedCount == 0 ? "Not Checked Yet" : "No Updates Available")
-                } else {
-                    ForEach(pending) { row in
-                        Button(rowTitle(row)) { handle(.viewDetails(bundleID: row.app.bundleIdentifier)) }
+            if appState.isChecking {
+                Button("Checking…") {}
+                    .disabled(true)
+                Divider()
+                Button("Refresh") { handle(.checkNow) }
+                    .keyboardShortcut("r")
+            } else {
+                Menu("Updates (\(total))") {
+                    if total == 0 {
+                        Text(checkedCount == 0 ? "Not Checked Yet" : "No updates available")
+                    } else {
+                        if !apps.isEmpty {
+                            Section("Apps") {
+                                ForEach(Array(apps.prefix(maxGroupItems)), id: \.id) { row in
+                                    Button(row.app.name) {
+                                        appState.requestedSidebar = .apps
+                                        appState.showDetails(bundleID: row.app.bundleIdentifier)
+                                        showMainWindow()
+                                    }
+                                }
+                                if apps.count > maxGroupItems {
+                                    Button("+ \(apps.count - maxGroupItems) more") {
+                                        appState.requestedSidebar = .apps
+                                        showMainWindow()
+                                    }
+                                }
+                            }
+                        }
+                        if !packages.isEmpty {
+                            Section("Packages") {
+                                ForEach(Array(packages.prefix(maxGroupItems)), id: \.id) { package in
+                                    Button(package.name) {
+                                        appState.requestedSidebar = .packages
+                                        appState.requestedPackageID = package.id
+                                        showMainWindow()
+                                    }
+                                }
+                                if packages.count > maxGroupItems {
+                                    Button("+ \(packages.count - maxGroupItems) more") {
+                                        appState.requestedSidebar = .packages
+                                        showMainWindow()
+                                    }
+                                }
+                            }
+                        }
+                        if !systems.isEmpty {
+                            Section("System") {
+                                ForEach(Array(systems.prefix(maxGroupItems)), id: \.id) { entry in
+                                    Button(entry.title) {
+                                        appState.requestedSidebar = .system
+                                        appState.requestedSystemID = entry.id
+                                        showMainWindow()
+                                    }
+                                }
+                                if systems.count > maxGroupItems {
+                                    Button("+ \(systems.count - maxGroupItems) more") {
+                                        appState.requestedSidebar = .system
+                                        showMainWindow()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            Divider()
-
-            ForEach(menu.headline.filter { isCheckAction($0.id) }, id: \.id.stableID) { _ in
+                Divider()
                 Button("Refresh") { handle(.checkNow) }
-            }
-            // Honest last-check status (MenuData's schedule lines), read-only.
-            if let status = menu.scheduleSection.first {
-                Text(status)
+                    .keyboardShortcut("r")
             }
 
             Divider()
 
-            ForEach(menu.headline.filter { isOpenAction($0.id) }, id: \.id.stableID) { _ in
-                Button("Open AppUpdater…") { handle(.openMainWindow) }
-            }
+            Button("Open AppUpdater…") { handle(.openMainWindow) }
+                .keyboardShortcut("u")
 
             Divider()
 
-            Button("Settings…") { handle(.openSettings) }
+            Button("Settings…") {
+                openSettings()
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .keyboardShortcut(",")
             Button("Check for Updates…") { checkForSelfUpdate() }
 
             Divider()
 
-            ForEach(menu.headline.filter { isQuitAction($0.id) }, id: \.id.stableID) { _ in
-                Button("Quit") { handle(.quit) }
-                    .keyboardShortcut("q")
-            }
+            Button("Quit") { handle(.quit) }
+                .keyboardShortcut("q")
         }
         .onAppear {
             // Coordinator wiring for the notify-actions lane's opener seam:
@@ -66,16 +122,10 @@ struct MenuBarView: View {
 
     // MARK: pieces
 
-    /// Rows that actually carry check results ("No Updates Available" is
+    /// Rows that actually carry check results ("No updates available" is
     /// only claimable when checks have run).
     private var checkedCount: Int {
         appState.list.rows.filter { $0.check != nil }.count
-    }
-
-    /// "Hermes  0.0.0 → 0.21.2"
-    private func rowTitle(_ row: AppRow) -> String {
-        guard let new = row.check?.resolved?.newestShortVersion else { return row.app.name }
-        return "\(row.app.name)  \(row.app.shortVersion ?? "?") → \(new)"
     }
 
     // MARK: handler map (unchanged contract)
@@ -87,7 +137,8 @@ struct MenuBarView: View {
         case .openMainWindow:
             showMainWindow()
         case .openSettings:
-            showMainWindow()
+            openSettings()
+            NSApp.activate(ignoringOtherApps: true)
         case .quit:
             NSApplication.shared.terminate(nil)
         case .installNow(let bundleID):
@@ -96,22 +147,5 @@ struct MenuBarView: View {
             appState.showDetails(bundleID: bundleID)
             showMainWindow()
         }
-    }
-
-    // MARK: action predicates
-
-    private func isQuitAction(_ id: MenuAction.ID) -> Bool {
-        if case .quit = id { return true }
-        return false
-    }
-
-    private func isCheckAction(_ id: MenuAction.ID) -> Bool {
-        if case .checkNow = id { return true }
-        return false
-    }
-
-    private func isOpenAction(_ id: MenuAction.ID) -> Bool {
-        if case .openMainWindow = id { return true }
-        return false
     }
 }

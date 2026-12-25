@@ -10,9 +10,10 @@
 // the pasteboard exactly like the staged-PKG command — AppUpdater NEVER
 // executes brew, never installs, never touches the app bundle. Refusals
 // (R1–R5: not-MAS / no-cask / ambiguous / version gates) surface verbatim
-// in the detail card; force is intentionally NOT offered here (the CLI's
-// --force is an explicit flag, and a click is not one — the version-mismatch
-// override stays a terminal-owner choice on the command line).
+// in the detail card. T20 adds an explicit force-override toggle + destructive
+// confirmation dialog in the detail card: force is never implicit, and the
+// staged command still carries the override warning receipt (AppUpdater never
+// executes brew).
 //
 // Access note (Decision14 convention): the published adopt state has
 // `private(set)` setters in the class body; this extension returns data and
@@ -29,7 +30,9 @@ extension AppState {
     /// own function so the glue stays thin and the flow stays testable
     /// without the store. Store-touching helpers live in the class body
     /// (`caskIndexStore` is private to that file).
-    func adoptDecision(for row: AppRow, resolver: MASAdoptCaskResolver) async -> MASAdoptDecision {
-        await MASAdoptGate().decide(app: row.app, resolver: resolver)
+    func adoptDecision(
+        for row: AppRow, resolver: MASAdoptCaskResolver, force: Bool = false
+    ) async -> MASAdoptDecision {
+        await MASAdoptGate().decide(app: row.app, resolver: resolver, force: force)
     }
 }

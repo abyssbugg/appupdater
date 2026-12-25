@@ -35,8 +35,39 @@ struct AppUpdaterApp: App {
             brewIndexDirectory: state.appSupportDirectory))
     }
 
+    /// Updatest-style menu-bar accessibility label: checking phases, count,
+    /// and how many updates need the user's help.
+    private var menuBarLabel: String {
+        let pending = appState.pendingUpdateCount
+        if appState.isFindingApps { return "AppUpdater, finding apps" }
+        if appState.isChecking {
+            let word = pending == 1 ? "update" : "updates"
+            return "AppUpdater, checking for updates, \(pending) \(word) so far"
+        }
+        if pending == 0 { return "AppUpdater, no updates available" }
+        let needHelp = appState.pendingNeedHelpCount
+        if pending == 1 {
+            return needHelp == 1
+                ? "AppUpdater, 1 update available, needs your help"
+                : "AppUpdater, 1 update available"
+        }
+        var label = "AppUpdater, \(pending) updates available"
+        if needHelp == pending {
+            label += ", all need your help"
+        }
+        return label
+    }
+
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(
+            get: { appState.displaySettings.showInMenuBar },
+            set: { inserted in
+                if !inserted, appState.displaySettings.mode != .dockOnly {
+                    appState.setDisplayMode(.dockOnly)
+                } else if inserted, appState.displaySettings.mode == .dockOnly {
+                    appState.setDisplayMode(.menuBarAndDock)
+                }
+            })) {
             MenuBarView(showMainWindow: {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
@@ -48,7 +79,7 @@ struct AppUpdaterApp: App {
             // Updatest: glyph + honest pending count (rules-aware; nothing
             // when zero). The custom template glyph matches the app icon;
             // the system symbol is the unbundled-runtime fallback.
-            let pending = appState.menuData.counts.pending
+            let pending = appState.pendingUpdateCount
             Group {
                 if let menuIcon = Self.menuBarIcon {
                     Image(nsImage: menuIcon)
@@ -56,12 +87,12 @@ struct AppUpdaterApp: App {
                     Image(systemName: "arrow.triangle.2.circlepath")
                 }
             }
-            .accessibilityLabel(pending > 0 ? "AppUpdater, \(pending) updates" : "AppUpdater")
+            .accessibilityLabel(menuBarLabel)
             if pending > 0 { Text("\(pending)") }
         }
         .menuBarExtraStyle(.menu)
 
-        Window("AppUpdater", id: "main") {
+        WindowGroup("AppUpdater", id: "main") {
             MainWindowView()
                 .environmentObject(appState)
                 .environmentObject(glue)
@@ -71,6 +102,22 @@ struct AppUpdaterApp: App {
         // minimum, so SwiftUI centered the wider content and clipped both
         // edges (live-capture finding 2026-10-30).
         .windowResizability(.contentMinSize)
-        .defaultSize(width: 1200, height: 720)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1218, height: 652)
+        .defaultLaunchBehavior(.presented)
+
+        Settings {
+            SettingsWindowView(selfUpdate: selfUpdate)
+                .environmentObject(appState)
+                .environmentObject(glue)
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    selfUpdate.checkForUpdates()
+                }
+            }
+        }
     }
 }

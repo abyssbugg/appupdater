@@ -52,12 +52,15 @@ public struct CaskIndexSource: UpdateSource, Sendable {
             downloadURL: Self.downloadURL(from: match.record.url),
             sha256Hex: match.record.sha256?.hex?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
-            // `depends_on.macos` is an operator map, not a plain floor version;
-            // parsing it is deliberately deferred rather than approximated.
-            minimumSystemVersion: nil,
+            minimumSystemVersion: match.record.minimumMacOSVersion,
             releaseNotes: match.record.homepage ?? match.record.desc,
+            requiresAppleSilicon: match.record.requiresAppleSilicon,
+            caskToken: match.record.token,
+            isDeprecated: match.record.deprecated,
+            isDisabled: match.record.disabled,
             confidence: .medium,
-            sourceDetail: "Homebrew cask whole-index; matched by \(match.basisFragment); self-attested (sha256 lives in the same unsigned JSON)."
+            sourceDetail: "Homebrew cask whole-index; matched by \(match.basisFragment); self-attested (sha256 lives in the same unsigned JSON).",
+            caskInstallTarget: match.record.appTarget
         )
     }
 

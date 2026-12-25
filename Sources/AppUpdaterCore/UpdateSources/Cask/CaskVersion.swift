@@ -10,8 +10,22 @@ public enum CaskVersion {
     /// `(marketing, build)`; `build` is nil when absent or empty.
     public static func split(_ raw: String) -> (marketing: String, build: String?) {
         let parts = raw.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
-        let marketing = stripStableChannel(String(parts[0]).trimmingCharacters(in: .whitespaces))
-        let build = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+        var marketing = stripStableChannel(String(parts[0]).trimmingCharacters(in: .whitespaces))
+        var build = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+        // Parallels-class casks encode the build after a hyphen
+        // ("27.1.0-58756") while the app's Info.plist splits short/build
+        // (27.1.0 / 58756). Split only when the suffix is all digits so
+        // prerelease labels ("1.2.3-rc1") are never touched.
+        if build.isEmpty, let dash = marketing.lastIndex(of: "-") {
+            let prefix = String(marketing[..<dash])
+            let suffix = String(marketing[marketing.index(after: dash)...])
+            let prefixIsVersion = !prefix.isEmpty && prefix.allSatisfy { $0.isNumber || $0 == "." }
+            let suffixIsBuild = !suffix.isEmpty && suffix.allSatisfy(\.isNumber)
+            if prefixIsVersion && suffixIsBuild {
+                marketing = prefix
+                build = suffix
+            }
+        }
         return (marketing, build.isEmpty ? nil : build)
     }
 

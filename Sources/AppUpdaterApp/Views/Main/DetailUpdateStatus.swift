@@ -50,12 +50,20 @@ struct DetailUpdateStatus: View {
             // established staged-pkg wording (unchanged UX).
             let isVendorStaging = appState.lastInstallOutcome?.vendorFlow?.staging != nil
                 && appState.lastInstallOutcome?.abortedStep == nil
+            let isHomebrewStaging = command.hasPrefix("brew ")
             VStack(alignment: .leading, spacing: 6) {
-                Text(isVendorStaging
-                     ? "This update ships a vendor installer — run this command yourself:"
-                     : "This update is a .pkg installer — run this command yourself:")
-                    .font(.caption)
+                Text(isHomebrewStaging
+                     ? "This Homebrew update needs your administrator password — run this command yourself:"
+                     : (isVendorStaging
+                        ? "This update ships a vendor installer — run this command yourself:"
+                        : "Update App via Terminal?"))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                if !isHomebrewStaging && !isVendorStaging {
+                    Text("Click Open in Terminal or copy and paste:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Text(command)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
@@ -75,12 +83,17 @@ struct DetailUpdateStatus: View {
                         .disabled(appState.vendorWatchInFlight)
                         .help("Polls the expected install directory until the new bundle appears, then refreshes the list (read-only; nothing installs)")
                     } else {
-                        Button("Type in Terminal…") {
+                        Button("Open in Terminal...") {
                             appState.typeStagedCommandInTerminal(command)
                         }
                         .font(.caption)
-                        .help("Opt-in: types the same command into your terminal (you attend any password prompt)")
+                        .help("Opt-in: opens Terminal with the command typed in; review it and press Return yourself (you attend any password prompt)")
                     }
+                }
+                if !isVendorStaging && !isHomebrewStaging {
+                    Text("If it needs your administrator password, Terminal will ask for it.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 if isVendorStaging, let status = appState.vendorWatchStatus {
                     Text(status)

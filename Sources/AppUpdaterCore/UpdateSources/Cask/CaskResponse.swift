@@ -45,6 +45,10 @@ enum CaskJSONValue: Decodable, Sendable {
             out.append(string)
         case .array(let items):
             for item in items { collectStrings(from: item, into: &out) }
+        case .object(let fields):
+            for key in fields.keys.sorted() {
+                if let value = fields[key] { collectStrings(from: value, into: &out) }
+            }
         default:
             break
         }
@@ -90,6 +94,69 @@ struct CaskRecord: Decodable, Sendable {
     let version: String?
     let sha256: CaskSHA256Value?
     let artifacts: CaskJSONValue?
+    let dependsOn: CaskJSONValue?
+    let deprecated: Bool?
+    let disabled: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case token, name, desc, homepage, url, version, sha256, artifacts
+        case dependsOn = "depends_on"
+        case deprecated, disabled
+    }
+
+    /// Minimum macOS version declared by the cask's depends_on.macos ">="
+    /// constraint, normalized to a dotted version ("14" -> "14.0"). nil when
+    /// the cask declares no floor (or only an upper bound).
+    var minimumMacOSVersion: String? {
+        guard case .object(let fields) = dependsOn,
+              case .object(let macos) = fields["macos"] else { return nil }
+        let raw: String?
+        switch macos[">="] {
+        case .string(let value):
+            raw = value
+        case .array(let items):
+            raw = items.compactMap { item -> String? in
+                if case .string(let value) = item { return value }
+                return nil
+            }.first
+        default:
+            raw = nil
+        }
+        guard let raw, !raw.isEmpty else { return nil }
+        return raw.contains(".") ? raw : raw + ".0"
+    }
+
+    /// True when depends_on.arch declares an arm64 slice; nil when the cask
+    /// declares no architecture constraint.
+    var requiresAppleSilicon: Bool? {
+        guard case .object(let fields) = dependsOn,
+              case .array(let items) = fields["arch"] else { return nil }
+        var sawArm = false
+        for item in items {
+            guard case .object(let arch) = item else { continue }
+            if case .string(let type) = arch["type"], type.lowercased() == "arm" {
+                sawArm = true
+            }
+        }
+        return sawArm ? true : nil
+    }
+
+    /// The app bundle target the cask installs, when its artifacts declare one.
+    var appTarget: String? {
+        guard case .array(let artifacts) = artifacts else { return nil }
+        for artifact in artifacts {
+            guard case .object(let dict) = artifact, case .array(let apps)? = dict["app"] else { continue }
+            if case .string(let target)? = dict["target"], !target.isEmpty { return target }
+            for entry in apps {
+                if case .object(let object) = entry,
+                   case .string(let target)? = object["target"], !target.isEmpty {
+                    return target
+                }
+            }
+            if case .string(let name)? = apps.first, !name.isEmpty { return name }
+        }
+        return nil
+    }
 
     /// First non-empty name (cask `name` is an array in the live shape, a string in older shapes).
     var displayName: String? {
@@ -113,6 +180,62 @@ struct CaskRecord: Decodable, Sendable {
         for directive in directives {
             guard case .object(let keys) = directive, let app = keys["app"] else { continue }
             CaskJSONValue.collectStrings(from: app, into: &names)
+        }
+        return names
+    }
+
+    /// `.app` names mentioned by `installer` script paths (e.g. ExpressVPN's
+    /// installer-only cask) and by `uninstall.delete` paths. These are strong
+    /// ownership evidence even when the cask has no `app` stanza.
+    var installerAppNames: [String] {
+        var names: [String] = []
+        guard case .array(let directives) = artifacts else { return names }
+        for directive in directives {
+            guard case .object(let keys) = directive, let installer = keys["installer"] else { continue }
+            var strings: [String] = []
+            CaskJSONValue.collectStrings(from: installer, into: &strings)
+            names.append(contentsOf: Self.appNames(in: strings))
+        }
+        return names
+    }
+
+    var uninstallDeleteAppNames: [String] {
+        var names: [String] = []
+        guard case .array(let directives) = artifacts else { return names }
+        for directive in directives {
+            guard case .object(let keys) = directive, let uninstall = keys["uninstall"] else { continue }
+            var strings: [String] = []
+            CaskJSONValue.collectStrings(from: uninstall, into: &strings)
+            names.append(contentsOf: Self.appNames(in: strings))
+        }
+        return names
+    }
+
+    /// All `.app` names this cask visibly owns: app artifacts first; when
+    /// there is no app artifact, installer script paths and (for non-pkg
+    /// casks) uninstall delete paths. Pkg-only casks keep their dedicated
+    /// evidence class and must not be promoted to app-artifact matches.
+    var matchedAppNames: [String] {
+        var names = artifactAppNames
+        if names.isEmpty {
+            names.append(contentsOf: installerAppNames)
+            if pkgArtifactNames.isEmpty {
+                names.append(contentsOf: uninstallDeleteAppNames)
+            }
+        }
+        var seen = Set<String>()
+        var unique: [String] = []
+        for name in names where seen.insert(name).inserted { unique.append(name) }
+        return unique
+    }
+
+    private static func appNames(in strings: [String]) -> [String] {
+        var names: [String] = []
+        for string in strings {
+            for component in string.split(separator: "/") where component.lowercased().hasSuffix(".app") {
+                names.append(String(component))
+                break
+            }
         }
         return names
     }
@@ -185,10 +308,61 @@ enum CaskMatching {
     static func caskMatchesInstalledApp(_ record: CaskRecord, for app: InstalledApp) -> Bool {
         let pathBasename = (app.path as NSString).lastPathComponent
         let installed = Set([normalizeBundleName(app.name), normalizeBundleName(pathBasename)])
-        guard record.artifactAppNames.contains(where: { installed.contains(normalizeBundleName($0)) }) else {
+        guard record.matchedAppNames.contains(where: { installed.contains(normalizeBundleName($0)) }) else {
             return false
         }
-        return !bundleIdentifiersContradict(record.declaredBundleIdentifiers, app.bundleIdentifier)
+        let declared = record.declaredBundleIdentifiers
+        if !declared.isEmpty {
+            return !bundleIdentifiersContradict(declared, app.bundleIdentifier)
+        }
+        // No declared bundle IDs: require homepage/url evidence to disambiguate
+        // same-named apps (Orca: cask plotly/orca vs installed com.stablyai.orca).
+        return homepageEvidenceMatches(record, for: app)
+    }
+
+    /// Evidence from the cask's homepage/url when it declares no bundle IDs.
+    /// Generic code hosts require the repo owner to match the installed app's
+    /// name or bundle vendor; other hosts require a host token match. A cask
+    /// with no homepage/url cannot be disproved and stays accepted (legacy).
+    static func homepageEvidenceMatches(_ record: CaskRecord, for app: InstalledApp) -> Bool {
+        let candidates = [record.homepage, record.url]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !candidates.isEmpty else { return true }
+        let appTokens = tokens(from: app.name)
+        let vendorTokens = tokens(from: app.bundleIdentifier)
+        let codeHosts: Set<String> = ["github.com", "gitlab.com", "bitbucket.org"]
+        for raw in candidates {
+            guard let url = URL(string: raw), let host = url.host?.lowercased() else { continue }
+            if codeHosts.contains(host) {
+                let owner = url.pathComponents.first { $0 != "/" } ?? ""
+                let ownerTokens = tokens(from: owner)
+                if tokenMatch(ownerTokens, appTokens) || tokenMatch(ownerTokens, vendorTokens) {
+                    return true
+                }
+            } else {
+                let hostTokens = tokens(from: host)
+                if tokenMatch(hostTokens, appTokens) || tokenMatch(hostTokens, vendorTokens) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    static func tokens(from raw: String) -> [String] {
+        raw.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+            .filter { $0.count >= 3 }
+    }
+
+    static func tokenMatch(_ lhs: [String], _ rhs: [String]) -> Bool {
+        for left in lhs {
+            for right in rhs {
+                if left == right || left.contains(right) || right.contains(left) { return true }
+            }
+        }
+        return false
     }
 
     /// A same-named `.app` from a DIFFERENT vendor is a different app: the

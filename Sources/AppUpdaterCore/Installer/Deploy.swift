@@ -32,9 +32,12 @@ import Foundation
 /// (trash) belongs to the Integration lane's coordinator step, not to the swap.
 public struct SwapResult: Sendable {
     public let oldAppMovedTo: String
+    /// Code-signature verification facts recorded before the swap.
+    public let signatureDetail: String?
 
-    public init(oldAppMovedTo: String) {
+    public init(oldAppMovedTo: String, signatureDetail: String? = nil) {
         self.oldAppMovedTo = oldAppMovedTo
+        self.signatureDetail = signatureDetail
     }
 }
 

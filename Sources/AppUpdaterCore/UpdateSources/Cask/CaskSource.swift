@@ -166,10 +166,10 @@ public struct CaskSource: UpdateSource, Sendable {
             newestBuild: buildSuffix,
             downloadURL: Self.downloadURL(from: record.url),
             sha256Hex: record.sha256?.hex?.trimmingCharacters(in: .whitespacesAndNewlines),
-            // `depends_on.macos` is an operator map, not a plain floor version;
-            // parsing it is deliberately deferred rather than approximated.
-            minimumSystemVersion: nil,
+            minimumSystemVersion: record.minimumMacOSVersion,
             releaseNotes: record.homepage ?? record.desc,
+            requiresAppleSilicon: record.requiresAppleSilicon,
+            caskToken: record.token,
             confidence: .medium,
             sourceDetail: Self.sourceDetail
         ))

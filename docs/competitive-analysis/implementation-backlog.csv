@@ -1,0 +1,51 @@
+ID,Milestone,Title,Priority,Effort,Dependencies,Acceptance criteria,Evidence
+BL-01,M1,Fix MAS receipt detection and enable MASSource,P0,S,—,scan.json isMacAppStore=true for 5 MAS apps; check shows appStore current,E-018
+BL-02,M1,Sparkle current→current outcome,P0,S,—,AdGuard/Codenotch/FreeMilk/VigilPC current with sparkle source,"E-013,E-019"
+BL-03,M1,Identity-first cask matching (Orca),P0,M,BL-12,Orca update 1.4.319 via Electron/GitHub; no Plotly cask match,E-015
+BL-04,M1,Muse exact bundle-ID match; prefer Sparkle,P1,S,BL-03,Muse current via sparkle 18.2,E-013
+BL-05,M1,Parallels hyphen-build normalization,P1,S,—,Parallels current,E-014
+BL-06,M1,Brave vendor version adapter,P1,S,—,Brave current; simulated 1.102 update detected,E-017
+BL-07,M1,Grammarly target object + feed discovery,P1,M,—,Grammarly current via sparkle 1.219.1,E-016
+BL-08,M1,ExpressVPN installer artifact matching,P1,S,—,ExpressVPN current via cask 14.4.0,E-013
+BL-09,M1,Electron feed variants + explicit failure/attribution,P1,S,—,ByteRover current via electron or explicit reason,"E-013,E-020"
+BL-10,M1,GitHub bundle-link discovery,P1,M,—,Tern current via gitHub,E-013
+BL-11,M1,Sparkle build-only comparison,P1,S,—,Build-only update detected,E-019
+BL-12,M1,Row identity by path; duplicate bundle IDs,P1,M,—,Two copies independent rules/install/selection,E-019
+BL-13,M2,Code-signature/team-ID verification,P0,M,BL-12,Mismatch refused; matching passes; fixtures,E-019
+BL-14,M2,EdDSA verification + Sparkle SHA-256,P0,M,—,Valid passes; tampered refused; missing unverified,E-019
+BL-15,M2,Installability-aware Update buttons,P1,S,"BL-13,BL-14",No offered update fails at planning,E-019
+BL-16,M2,Auto-apply UI + gate hardening,P0,M,"BL-13,BL-14,BL-15",Global+per-app OFF default; receipt view; gate checks all preconditions,E-019
+BL-17,M2,Check deadlines/cancellation/partial results,P1,M,—,Check ≤60 s cold/≤30 s warm with partial status,E-020
+BL-18,M2,Proxy applied to all sources,P1,S,—,Sparkle/Electron use proxy session,E-019
+BL-19,M2,Relaunch after clicked install,P1,S,—,App relaunches after install,E-019
+BL-20,M2,Update All confirmation,P2,S,—,Confirmation dialog shown,E-019
+BL-21,M2,Demo/trial version policy,P2,S,—,Policy documented and tested (Hopper),E-013
+BL-22,M3,"UI honesty pass (doc leaks, all-up-to-date, copy)",P0,S,—,Prior audit P0s closed with tests,E-009
+BL-23,M3,Menu bar badge/submenu; Settings opens sheet; schedule depth,P1,M,—,"Badge, pending submenu, single Quit, settings sheet, offline/active window surfaced","E-009,E-019"
+BL-24,M3,~/Applications default + system app classification,P1,S,—,Inventory parity; Safari classified,E-013
+BL-25,M3,Per-row source attribution + inline Update + source links,P1,M,BL-15,Matches Updatest row anatomy,"E-009,E-010"
+BL-26,M3,Packages tab + non-app software,P2,L,—,Brew formulae + system updates visible,"E-010,E-022"
+BL-27,M3,Source-freshness footer,P2,S,—,Cask refresh + schedule chips,E-010
+BL-28,M3,"Layout modes, keyboard nav/context menus, icon cache",P2,M,—,Accessibility audit clean; icon cache,"E-010,E-019"
+BL-29,M3,Release notes webview + architecture badge + migration assistant,P2,M,—,Feature matrix rows Yes,E-010
+BL-30,M3,Paid-upgrade policy + per-app channel override,P2,M,—,Policy + channel UI,"E-007,E-019"
+BL-31,M4,Privileged helper executable + SMAppService wiring,P2,L,BL-13,Helper installs with signature gate; PKG staged-only for auto-apply,"E-019,E-004"
+BL-32,M4,Rollback/restore UI,P2,M,—,Restore from backup tested,E-019
+BL-33,M3,Localization (String Catalog),P2,L,—,Localizable baseline,E-027
+BL-34,M3,Crash reporting + diagnostics export,P2,S,—,Opt-in crash/install failure capture,E-004
+BL-35,M4,Advanced filters/temporary ignores/tags,P2,L,—,MacUpdater parity,E-010
+BL-36,M4,Vendor API adapters,P2,M,—,Ghostty/T3 Code/ego lite parity,E-013
+BL-37,M4,MAS force-update UI,P2,L,BL-01,MAS→vendor replacement flow tested,E-019
+BL-38,M4,Benchmark harness + CI thresholds,P2,S,—,Baseline recorded in CI,E-020
+BL-39,M4,Golden 65-app inventory regression suite,P1,M,BL-01..BL-12,CI catches verdict regressions,E-013
+BL-40,M4,Positioning: maintained serverless alternative to discontinued MacUpdater,Info,S,—,README/marketing note; no code,E-035
+BL-41,M1,"Comparator policy + 21-case fixture matrix (demo, space/channel, build-only, numeric prerelease, nightly/stable)",P1,M,—,CF-01..CF-21 match expected; no false positives/negatives on golden inventory,"E-053,E-054"
+BL-42,M2,DownloadManager v2: retry/backoff/resume/progress,P1,M,—,Retry/resume/progress tested; no partial artifacts,E-055
+BL-43,M2,Quit escalation ladder + multi-instance sweep,P1,M,—,AppleScript quit -> terminate -> forceTerminate (opt-in) with receipt; all instances swept,E-056
+BL-44,M2,Bounded check concurrency + overall deadline,P1,M,—,Concurrency cap + deadline; partial results; stalled-network test,E-057
+BL-45,M1,Golden 65-app inventory regression suite,P1,M,BL-01..BL-12,CI catches verdict regressions; zero false positives/negatives,"E-013,E-051"
+BL-46,M3,SystemUpdateSource (gdmf/swscan) + System tab,P2,L,BL-45,System updates visible or explicit out-of-scope,E-059
+BL-47,M4,Vendor API adapters + Updatest Network equivalent evaluation,P2,M,—,Ghostty/T3/ego lite parity; serverless evaluation memo; no proprietary data copied,E-058
+BL-48,M3,"UI honesty regression tests (doc leaks, summary counts, copy)",P1,S,—,Tests lock plain-language storefront caption and Not Checked/No Updates summary,E-061
+BL-49,M1,Comparator fixture tests (21 cases),P1,S,BL-41,ComparatorFixtureTests green,"E-053,E-054"
+BL-50,M1-M4,Master plan T1-T20 tracking + evidence register updates,Info,S,—,"Each task has file:line, test, acceptance, evidence",E-062

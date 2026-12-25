@@ -150,7 +150,7 @@ struct SecurityPanelSection: View {
                 Label("Setapp member app", systemImage: "app.dashed")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.indigo)
-                Text(info.note)
+                Text(UserFacingText.display(info.note))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -319,10 +319,11 @@ private struct SecReportSummary: View {
     /// collapsed by default, never omitted.
     @ViewBuilder
     private var notesDisclosure: some View {
-        if !report.notes.isEmpty {
-            DisclosureGroup("\(report.notes.count) probe note\(report.notes.count == 1 ? "" : "s")") {
+        let notes = UserFacingText.sanitizedNotes(report.notes)
+        if !notes.isEmpty {
+            DisclosureGroup("\(notes.count) probe note\(notes.count == 1 ? "" : "s")") {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(report.notes.enumerated()), id: \.offset) { pair in
+                    ForEach(Array(notes.enumerated()), id: \.offset) { pair in
                         Text(pair.element)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -355,25 +356,29 @@ private struct CandidateFilterSummary: View {
                 detectorChip("InstallBuilder", report.installBuilder)
                 detectorChip("Electron arch", report.electronWrongArch)
             }
-            if let reason = report.overall.reason, !reason.isEmpty {
-                Text(reason)
+            if let reason = report.overall.reason,
+               let cleanReason = UserFacingText.sanitized(reason), !cleanReason.isEmpty {
+                Text(cleanReason)
                     .font(.caption2)
                     .foregroundStyle(.orange)
                     .textSelection(.enabled)
             }
-            DisclosureGroup("Detector notes") {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(report.overall.notes.enumerated()), id: \.offset) { pair in
-                        Text(pair.element)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            let notes = UserFacingText.sanitizedNotes(report.overall.notes)
+            if !notes.isEmpty {
+                DisclosureGroup("Detector notes") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(notes.enumerated()), id: \.offset) { pair in
+                            Text(pair.element)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
+                    .padding(.top, 4)
                 }
-                .padding(.top, 4)
+                .font(.caption2.weight(.medium))
             }
-            .font(.caption2.weight(.medium))
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quinary))
@@ -412,10 +417,10 @@ private struct IOSOnMacSummary: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Self.verdictColor(info.verdict))
             }
-            Text(info.note)
+            Text(UserFacingText.display(info.note))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            ForEach(info.evidence, id: \.self) { line in
+            ForEach(UserFacingText.sanitizedNotes(info.evidence), id: \.self) { line in
                 Text(line)
                     .font(.caption2.monospaced())
                     .foregroundStyle(.tertiary)

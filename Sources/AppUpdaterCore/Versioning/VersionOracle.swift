@@ -13,16 +13,20 @@
 // list is unknown-only (unknown never beats a known group — unchanged).
 //
 // Honesty rules implemented here (deliberate, tested):
-// - The HIGHEST-precedence group that exists decides alone. A cask "1.2"
-//   claim beats a fresher sparkle "1.9" claim, and if that top group has no
-//   version greater than the installed one we return nil — we do NOT fall
-//   through to weaker sources (falling through would surface a less-trusted
-//   claim over the best source's judgment, e.g. a stale-but-authoritative
-//   cask index suppressing a risky vendor guess).
+// - Precedence decides which source wins when more than one source has a
+//   genuine update: a cask "1.2" claim beats a fresher sparkle "1.9" claim.
+//   When the stronger group has NO version greater than the installed one
+//   (stale, equal, or unparseable), the resolver continues to the next
+//   group — matching Updatest, which shows a GitHub update for magpie even
+//   though the stale cask index still lists an older version, and shows a
+//   Homebrew Catalog update for Hopper even though Sparkle reports the
+//   installed version. A source with no update is not a veto over a weaker
+//   source's genuine update.
 // - Confidence only breaks ties WITHIN one source kind (high > medium > low).
 // - Duplicate versions within one kind: first candidate wins (stable).
-// - An unparseable installed version is treated like no installed version
-//   (we cannot disprove an update claim we cannot rank).
+// - An unparseable installed version is REFUSED, not treated as absent: we
+//   cannot rank it, so claiming an update over it would be a false-update
+//   class (AdGuard "2.21 Nightly 8" vs any parseable claim).
 // - An unknown-only candidate list is surfaced to the caller (the caller
 //   decides what to show); unknowns are never chosen over any known source.
 
@@ -34,7 +38,7 @@ public struct VersionOracle: Sendable {
     /// Owner-locked v1 source precedence (Index 0 = strongest). `unknown` is
     /// deliberately absent: it never participates in precedence — it is only
     /// ever chosen when NO other source exists (see `resolve`).
-    public static let sourcePrecedence: [SourceKind] = [.cask, .sparkle, .mas, .github]
+    public static let sourcePrecedence: [SourceKind] = [.vendor, .cask, .sparkle, .mas, .github, .community]
 
     /// Sparkle-style comparison. `greater` ⇔ the FIRST string is newer.
     ///
@@ -48,7 +52,8 @@ public struct VersionOracle: Sendable {
     ///
     /// - `available == nil` or unparseable → false (never claim what we can't
     ///   rank honestly).
-    /// - `installed == nil` (or unparseable) → true iff `available` parses.
+    /// - `installed == nil` → true iff `available` parses.
+    /// - `installed` unparseable → false (cannot rank it honestly).
     /// - Otherwise → true iff `available` compares GREATER than `installed`.
     public func isUpdateAvailable(installed: String?, available: String?) -> Bool {
         guard let available else { return false }
@@ -56,7 +61,10 @@ public struct VersionOracle: Sendable {
         guard availableVersion.isParseable else { return false }
         guard let installed else { return true }
         let installedVersion = AppVersion(installed)
-        guard installedVersion.isParseable else { return true } // ≈ no installed version
+        // An unparseable installed version is NOT "no installed version": we
+        // cannot rank it, so we refuse to claim an update (latent false-update
+        // class: AdGuard "2.21 Nightly 8" vs any parseable claim).
+        guard installedVersion.isParseable else { return false }
         return availableVersion.compare(to: installedVersion) == .greater
     }
 
@@ -80,7 +88,12 @@ public struct VersionOracle: Sendable {
     /// then only when strictly greater than the installed version (amendment
     /// 2026-10-27 in the file header) — an equal/older unknown claim surfaces
     /// nothing at all.
-    public func resolve(candidates: [UpdateInfo], installedShortVersion: String?) -> UpdateInfo? {
+    public func resolve(
+        candidates: [UpdateInfo],
+        installedShortVersion: String?,
+        installedBundleVersion: String? = nil,
+        installedBundleIdentifier: String? = nil
+    ) -> UpdateInfo? {
         guard !candidates.isEmpty else { return nil }
 
         var groups: [SourceKind: [UpdateInfo]] = [:]
@@ -88,30 +101,38 @@ public struct VersionOracle: Sendable {
             groups[candidate.source, default: []].append(candidate)
         }
 
-        for kind in Self.sourcePrecedence + [.unknown] {
+        // Unparseable installed version is refused, not treated as absent:
+        // claiming an update over a version we cannot rank is a false-update
+        // class (AdGuard "2.21 Nightly 8").
+        let installed: AppVersion?
+        if let installedShortVersion {
+            let normalized = Self.normalizedInstalledShort(
+                installedShortVersion, bundleIdentifier: installedBundleIdentifier)
+            let parsed = AppVersion(normalized)
+            guard parsed.isParseable else { return nil }
+            installed = parsed
+        } else {
+            installed = nil
+        }
+
+        // Unknown claims are only considered when NO known source exists at
+        // all; a known source with no eligible update still suppresses the
+        // least-trusted unknown tier (locked Electron stance).
+        let hasKnownSource = groups.keys.contains { $0 != .unknown }
+        let orderedKinds = hasKnownSource ? Self.sourcePrecedence : [.unknown]
+        var bestMismatch: UpdateInfo?
+        for kind in orderedKinds {
             guard let group = groups[kind], !group.isEmpty else { continue }
-
-            // The SAME strictly-greater gate applies to the `.unknown` group
-            // (file-header amendment): reached only when NO known source
-            // produced candidates at all, and only claims strictly greater
-            // than the installed version are eligible — Electron vendors
-            // republish the installed version and probes can fall back to
-            // "0.0.0", so an equal/older least-trusted claim never surfaces
-            // as an update. Greatest eligible wins (confidence breaks ties
-            // within the group; duplicates stay first-wins stable).
-
-            // Unparseable installed version ≈ no installed version (documented).
-            let installed: AppVersion? = {
-                guard let installedShortVersion else { return nil }
-                let parsed = AppVersion(installedShortVersion)
-                return parsed.isParseable ? parsed : nil
-            }()
 
             var best: UpdateInfo?
             var bestVersion: AppVersion?
             var bestConfidence = Int.min
 
             for candidate in group {
+                if candidate.isVersionMismatch == true {
+                    if bestMismatch == nil { bestMismatch = candidate }
+                    continue
+                }
                 let version = AppVersion(candidate.newestShortVersion)
                 // Unparseable claims are refused exactly like
                 // `isUpdateAvailable`: a claim we cannot rank honestly is never
@@ -122,8 +143,25 @@ public struct VersionOracle: Sendable {
                 // installed short version and surfaced as a false "update"
                 // (audit F1, 2026-11-29 — manual-pin path).
                 guard version.isParseable else { continue }
-                if let installed, version.compare(to: installed) != .greater {
-                    continue // only strictly-greater claims are eligible
+                if let installed {
+                    let order = version.compare(to: installed)
+                    if order == .less { continue }
+                    if order == .equal {
+                        // Same short version: a build-only update is eligible
+                        // only when both builds are comparable and the claim's
+                        // build is strictly greater (Rex 2496 -> 2511).
+                        guard Self.isBuildOnlyUpdate(candidate: candidate, installedBundleVersion: installedBundleVersion) else {
+                            continue
+                        }
+                    }
+                    // Same release encoded as a build-shaped short version
+                    // (Grammarly cask 1.219.1.1 vs installed short 1.219.1,
+                    // build 1.219.1.1): never surface as an update.
+                    if let installedBundleVersion,
+                       candidate.newestShortVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+                        == installedBundleVersion.trimmingCharacters(in: .whitespacesAndNewlines) {
+                        continue
+                    }
                 }
                 guard let current = best else {
                     best = candidate
@@ -144,9 +182,50 @@ public struct VersionOracle: Sendable {
                 // order == .less, or equal with lower/equal confidence → keep
                 // current (stable: first candidate wins duplicates).
             }
-            return best // nil when no candidate is greater than installed
+            if let best { return best }
+            // No eligible update in this group (stale/equal/unparseable):
+            // continue to the next weaker group. Precedence still decides
+            // when multiple groups have genuine updates.
         }
-        return nil // unreachable: .unknown matches any nonempty group not claimed earlier
+        // Homebrew version-mismatch claims are explicitly unverified: they
+        // surface only when no source has a genuine strictly-newer update,
+        // and the UI labels them with the Version Mismatch notice.
+        return bestMismatch
+    }
+
+    /// Brave's Info.plist short version carries the Chromium major prefix
+    /// (159.1.101.67) while the cask publishes the marketing version
+    /// (1.101.67.0). Drop the leading Chromium major for comparison only.
+    static func normalizedInstalledShort(_ raw: String, bundleIdentifier: String?) -> String {
+        guard let bundleIdentifier, bundleIdentifier.lowercased().contains("brave") else { return raw }
+        let parts = raw.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 4, let major = Int(parts[0]), major > 100 else { return raw }
+        return parts.dropFirst().joined(separator: ".")
+    }
+
+    /// Build-only eligibility: short versions are equal; compare builds only
+    /// when both look like the same build scheme (all digits, or dotted digits).
+    static func isBuildOnlyUpdate(candidate: UpdateInfo, installedBundleVersion: String?) -> Bool {
+        guard let installedRaw = installedBundleVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !installedRaw.isEmpty,
+              let candidateRaw = (candidate.newestBundleVersion ?? candidate.newestBuild)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !candidateRaw.isEmpty,
+              sameBuildShape(candidateRaw, installedRaw) else { return false }
+        let candidateBuild = AppVersion(candidateRaw)
+        let installedBuild = AppVersion(installedRaw)
+        guard candidateBuild.isParseable, installedBuild.isParseable else { return false }
+        return candidateBuild.compare(to: installedBuild) == .greater
+    }
+
+    static func sameBuildShape(_ a: String, _ b: String) -> Bool {
+        let aParts = a.split(separator: ".", omittingEmptySubsequences: false)
+        let bParts = b.split(separator: ".", omittingEmptySubsequences: false)
+        guard !aParts.isEmpty, !bParts.isEmpty else { return false }
+        let aAllDigits = aParts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+        let bAllDigits = bParts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+        guard aAllDigits, bAllDigits else { return false }
+        return (aParts.count == 1) == (bParts.count == 1)
     }
 
     static func confidenceRank(_ confidence: UpdateConfidence) -> Int {

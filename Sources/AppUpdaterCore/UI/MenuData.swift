@@ -184,9 +184,27 @@ public struct MenuData: Sendable, Equatable {
     ) -> [String] {
         var lines: [String] = []
 
-        if schedule.policy.intervalMinutes <= 0 {
+        if !schedule.policy.isScheduled {
             // Explicit off state documented on SchedulePolicy.intervalMinutes.
             lines.append("Automatic checks: off")
+        } else if schedule.policy.usesCalendarCadence {
+            let cadence = schedule.policy.cadence ?? "daily"
+            let minutes = ScheduleEngine.clampedTimeOfDay(schedule.policy.timeOfDayMinutes)
+            let reference = schedule.state.lastFireAt ?? now
+            if let next = ScheduleEngine.nextCalendarOccurrence(
+                after: reference, cadence: cadence, minutes: minutes) {
+                if next > now {
+                    lines.append(
+                        "Next automatic check: \(Self.clockText(next)) UTC (in \(Self.countdownText(from: now, to: next)))"
+                    )
+                } else if schedule.policy.onWakeCatchUp {
+                    lines.append("Automatic check overdue — catch-up pending")
+                } else {
+                    lines.append("Automatic check overdue — waiting for the next slot")
+                }
+            } else {
+                lines.append("Next automatic check: pending (no check has run yet)")
+            }
         } else if let last = schedule.state.lastFireAt {
             let next = last.addingTimeInterval(TimeInterval(schedule.policy.intervalMinutes * 60))
             if next > now {

@@ -92,8 +92,45 @@ public struct BackupManager: Sendable {
     /// The injected probe, or nil when the default probe should be used (plain `init()`).
     private let timeMachineProbe: TimeMachineProbe?
 
-    public init(timeMachineProbe: TimeMachineProbe? = nil) {
+    /// Seam: reports currently running app instances (used by restore to refuse
+    /// replacing a running app). Default reads NSWorkspace on the MainActor.
+    public typealias RunningProbe = @Sendable () async -> [RunningRef]
+
+    /// The injected running probe, or nil when the default should be used.
+    private let runningProbe: RunningProbe?
+
+    public init(timeMachineProbe: TimeMachineProbe? = nil, runningProbe: RunningProbe? = nil) {
         self.timeMachineProbe = timeMachineProbe
+        self.runningProbe = runningProbe
+    }
+
+    /// The running-instance probe restore uses (injected or the real workspace).
+    func currentRunningRefs() async -> [RunningRef] {
+        if let runningProbe { return await runningProbe() }
+        return await MainActor.run { AppTerminator().running() }
+    }
+
+    /// Sidecar metadata path for a backup zip, kept OUTSIDE the per-app backup
+    /// folder (`<backupsRoot>/.metadata/<folder>/<zip>.json`) so the managed
+    /// backup layout stays zip-only. Best-effort metadata only; restore falls
+    /// back to reading the zip's Info.plist when the sidecar is absent.
+    static func sidecarURL(for zipURL: URL) -> URL {
+        let folder = zipURL.deletingLastPathComponent()
+        let root = folder.deletingLastPathComponent()
+        return root.appendingPathComponent(".metadata", isDirectory: true)
+            .appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+            .appendingPathComponent(zipURL.lastPathComponent + ".json")
+    }
+
+    static func writeSidecar(_ receipt: BackupReceipt, zipURL: URL) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(receipt) else { return }
+        let url = sidecarURL(for: zipURL)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 
     // MARK: - Backup
@@ -219,6 +256,7 @@ public struct BackupManager: Sendable {
         case .notTimeMachine, .unknown:
             break
         }
+        Self.writeSidecar(receipt, zipURL: target)
         return BackupOutcome(receipt: receipt, timeMachineNote: timeMachineNote)
     }
 
@@ -463,9 +501,10 @@ public struct BackupManager: Sendable {
 
     // MARK: - Process plumbing
 
-    private struct ProcessOutcome: Sendable {
+    struct ProcessOutcome: Sendable {
         var terminationStatus: Int32
         var stdout: String
+        var stdoutData: Data
         var stderr: String
     }
 
@@ -479,7 +518,7 @@ public struct BackupManager: Sendable {
     /// (`unzip -l` lists one row per file) — draining it first is what makes this
     /// deadlock-free for large bundles. A tool with stream-scale stderr would need
     /// concurrent draining instead.
-    private static func runProcess(executable: String, arguments: [String]) throws -> ProcessOutcome {
+    static func runProcess(executable: String, arguments: [String]) throws -> ProcessOutcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -495,6 +534,7 @@ public struct BackupManager: Sendable {
         return ProcessOutcome(
             terminationStatus: process.terminationStatus,
             stdout: String(decoding: stdoutData, as: UTF8.self),
+            stdoutData: stdoutData,
             stderr: String(decoding: stderrData, as: UTF8.self))
     }
 

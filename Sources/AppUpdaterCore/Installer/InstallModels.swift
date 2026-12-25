@@ -42,11 +42,24 @@ public struct DownloadedUpdate: Codable, Hashable, Sendable {
     public var kind: InstallKind
     /// The sha256 the artifact claims (from the source). Installer re-verifies bytes itself.
     public var expectedSha256Hex: String?
+    /// SHA-256 computed over the staged bytes during download (always present
+    /// for a completed download, including EdDSA-only Sparkle artifacts).
+    public var computedSha256Hex: String?
+    /// True when a Sparkle Ed25519 signature verified over the staged bytes.
+    public var edSignatureVerified: Bool
 
-    public init(stagedURL: URL, kind: InstallKind, expectedSha256Hex: String?) {
+    public init(
+        stagedURL: URL,
+        kind: InstallKind,
+        expectedSha256Hex: String?,
+        computedSha256Hex: String? = nil,
+        edSignatureVerified: Bool = false
+    ) {
         self.stagedURL = stagedURL
         self.kind = kind
         self.expectedSha256Hex = expectedSha256Hex
+        self.computedSha256Hex = computedSha256Hex
+        self.edSignatureVerified = edSignatureVerified
     }
 }
 
@@ -181,6 +194,8 @@ public enum InstallerError: Error, CustomStringConvertible, Sendable {
     case httpsRequired(url: String)
     case sha256Missing(what: String)
     case sha256Mismatch(expected: String, actual: String)
+    case edSignatureMissing(what: String)
+    case edSignatureInvalid(reason: String)
     case magicMismatch(reason: String)
     case noAppFoundInArtifact(kind: InstallKind)
     case quitTimedOut(app: String, foundRunning: Bool)
@@ -193,6 +208,8 @@ public enum InstallerError: Error, CustomStringConvertible, Sendable {
         case .httpsRequired(let url): return "HTTPS-only policy: refusing \(url)"
         case .sha256Missing(let what): return "no sha256 available to verify (\(what)) — refusing install"
         case .sha256Mismatch(let expected, let actual): return "sha256 mismatch: expected \(expected), got \(actual)"
+        case .edSignatureMissing(let what): return "no Sparkle EdDSA proof available (\(what)) — refusing install"
+        case .edSignatureInvalid(let r): return "Sparkle EdDSA signature verification failed: \(r)"
         case .magicMismatch(let r): return "artifact magic/extension mismatch: \(r)"
         case .noAppFoundInArtifact(let k): return "no .app bundle found inside \(k.rawValue)"
         case .quitTimedOut(let app, let found): return "could not quit \(app) (running: \(found))"

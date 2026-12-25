@@ -1,60 +1,53 @@
-// WelcomeTourView.swift — GAP #26, first-launch onboarding. Lane polish ·
-// exclusive app-target files of this lane (Sources/AppUpdaterApp/**).
-//
-// ONE page, shown EXACTLY ONCE (the exactly-once flag lives in
-// welcome_state.json; the presentation lives in the AppState polish
-// extension). HONEST COPY ONLY — what the app does, the consent boundary,
-// and the Gatekeeper/ad-hoc-signing reality. No marketing claims, no
-// promises the engine does not keep: "installs are click-driven; auto-apply
-// is opt-in per app" is the LOCKED decision 14 boundary restated for the
-// user, and the Gatekeeper note states the ad-hoc signing caveat the
-// release notes document (v0.1.0).
+// WelcomeTourView.swift — multi-page onboarding (Updatest parity):
+// Welcome / Homebrew / Network / Permissions / Ready. HONEST COPY ONLY.
 
 import SwiftUI
 
-/// The single-page onboarding window content. Self-contained: one closure,
-/// no environment dependencies — the coordinator presents it in a real
-/// NSWindow at first launch (see AppState+Polish.swift for why).
 struct WelcomeTourView: View {
     let onGetStarted: () -> Void
+    var onOpenAppManagement: (() -> Void)?
+    var onMarkAppManagementEnabled: (() -> Void)?
+    @State private var page = 0
+
+    private let pageCount = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
             Divider()
-            section(
-                icon: "arrow.triangle.2.circlepath", tint: .accentColor,
-                title: "What AppUpdater does",
-                body: "It scans your installed apps and checks public sources — Homebrew casks, each app's "
-                    + "own Sparkle feed, the Mac App Store and GitHub releases — then reports, honestly, "
-                    + "which apps have a newer version. Apps it cannot verify are labeled unknown, never guessed.")
-            section(
-                icon: "hand.tap", tint: .orange,
-                title: "Nothing updates by itself",
-                body: "Updates are click-driven: Update… downloads, verifies (HTTPS + SHA-256), backs up and "
-                    + "replaces the app. A .pkg update instead stages a command you run yourself. Automatic "
-                    + "updating exists but is strictly opt-in per app, and off by default.")
-            section(
-                icon: "checkmark.shield", tint: .green,
-                title: "First launch on macOS",
-                body: "This build is ad-hoc signed and not notarized, so Gatekeeper may ask you to confirm "
-                    + "opening it once (right-click → Open, or System Settings → Privacy & Security).")
-
-            Spacer(minLength: 8)
-
-            Button {
-                onGetStarted()
-            } label: {
-                Text("Get Started")
-                    .frame(minWidth: 140)
+            Group {
+                switch page {
+                case 0: welcomePage
+                case 1: homebrewPage
+                case 2: networkPage
+                case 3: permissionsPage
+                default: readyPage
+                }
             }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(minHeight: 230, alignment: .topLeading)
+            Spacer(minLength: 4)
+            HStack {
+                if page > 0 {
+                    Button("Back") { page -= 1 }
+                }
+                Spacer()
+                Text(String(page + 1) + " of " + String(pageCount))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if page < pageCount - 1 {
+                    Button("Next") { page += 1 }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Get Started") { onGetStarted() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
         }
         .padding(26)
-        .frame(width: 470)
+        .frame(width: 520)
     }
 
     private var header: some View {
@@ -79,6 +72,98 @@ struct WelcomeTourView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    private var welcomePage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            section(
+                icon: "arrow.triangle.2.circlepath", tint: .accentColor,
+                title: "What AppUpdater does",
+                body: "It scans your installed apps and checks public sources — Homebrew casks, each app's "
+                    + "own Sparkle feed, the Mac App Store, GitHub releases, Electron feeds, and vendor APIs — "
+                    + "then reports, honestly, which apps have a newer version. Apps it cannot verify are "
+                    + "labeled unknown, never guessed.")
+            section(
+                icon: "hand.tap", tint: .orange,
+                title: "Nothing updates by itself",
+                body: "Updates are click-driven: Update… downloads, verifies (HTTPS + SHA-256/EdDSA), backs up "
+                    + "and replaces the app. A .pkg update instead stages a command you run yourself. Automatic "
+                    + "updating exists but is strictly opt-in per app, and off by default.")
+        }
+    }
+
+    private var homebrewPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            section(
+                icon: "shippingbox", tint: .brown,
+                title: "Homebrew packages",
+                body: "The Packages tab reads installed formulae and casks with brew info --json=v2, shows "
+                    + "outdated, pinned, deprecated, disabled, and dependency packages, and runs update, "
+                    + "reinstall, pin, adopt, sync, repair, cleanup, doctor, and Brewfile export only when you click.")
+            section(
+                icon: "gearshape.2", tint: .secondary,
+                title: "System items",
+                body: "The System tab reports macOS Software Update, Homebrew self-update, Command Line Tools, "
+                    + "and Rosetta. macOS updates are staged as sudo softwareupdate commands you run yourself.")
+        }
+    }
+
+    private var networkPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            section(
+                icon: "dot.radiowaves.left.and.right", tint: .blue,
+                title: "Optional community feed",
+                body: "Updatest Network is a proprietary paid service. AppUpdater uses an optional serverless "
+                    + "community feed instead: point it at any public HTTPS JSON feed you trust, or leave it "
+                    + "empty. No proprietary data is copied and no owner server is required.")
+            section(
+                icon: "lock.shield", tint: .green,
+                title: "Anonymous sharing",
+                body: "If you turn on anonymous sharing, AppUpdater sends only bundle identifiers, versions, "
+                    + "build numbers, macOS version, and architecture. No license key, email, or user identifier.")
+        }
+    }
+
+    private var permissionsPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            section(
+                icon: "checkmark.shield", tint: .green,
+                title: "App Management permission",
+                body: "macOS does not tell apps whether App Management is allowed. If an update needs it, open "
+                    + "System Settings → Privacy & Security → App Management, add AppUpdater, then mark the "
+                    + "checkbox in Settings → Installation.")
+            HStack(spacing: 8) {
+                Button("Open App Management Settings") { onOpenAppManagement?() }
+                Button("I've Enabled It") { onMarkAppManagementEnabled?() }
+            }
+            .controlSize(.small)
+            section(
+                icon: "touchid", tint: .purple,
+                title: "Touch ID for sudo",
+                body: "Homebrew updates that need your administrator password can use Touch ID instead. "
+                    + "AppUpdater stages the exact command; you run it in Terminal and macOS asks for your password.")
+            section(
+                icon: "key", tint: .secondary,
+                title: "GitHub token (optional)",
+                body: "A fine-grained GitHub token raises the API limit from 60 to 5,000 requests per hour. "
+                    + "It is stored in your Keychain and never written to disk in plain text.")
+        }
+    }
+
+    private var readyPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            section(
+                icon: "sparkles", tint: .accentColor,
+                title: "You're ready",
+                body: "Settings → General, Discovery, Installation, Ignored, Network, Advanced, and About cover "
+                    + "the rest. The Console shows what AppUpdater did, and Diagnostics copies a local snapshot "
+                    + "with no secrets.")
+            section(
+                icon: "checkmark.shield", tint: .green,
+                title: "First launch on macOS",
+                body: "This build is ad-hoc signed and not notarized, so Gatekeeper may ask you to confirm "
+                    + "opening it once (right-click → Open, or System Settings → Privacy & Security).")
         }
     }
 

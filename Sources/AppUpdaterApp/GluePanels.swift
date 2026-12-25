@@ -269,6 +269,12 @@ final class GluePanelsModel: ObservableObject {
     @Published private(set) var brewIndexLastError: String?
     /// The load's re-entrancy guard (button disabled while running).
     @Published private(set) var brewIndexInFlight = false
+    /// Loaded formula catalog records (Packages tab search, T16).
+    @Published private(set) var brewFormulae: [BrewFormulaRecord] = []
+    /// Installed formulae as last read by the read-only brew list probe
+    /// (nil = never read this session; button-initiated).
+    @Published private(set) var installedFormulae: BrewInstalledFormulaeResult?
+    @Published private(set) var installedFormulaeInFlight = false
 
     /// Ensures the formula whole-index (one ETag-cached GET when the disk
     /// cache is stale; 304 revalidation otherwise) and publishes its public
@@ -285,6 +291,16 @@ final class GluePanelsModel: ObservableObject {
         brewIndexLoaded = loaded
         brewIndexRecordCount = await store.cachedRecordCount
         brewIndexLastError = await store.lastError
+        brewFormulae = await store.allRecords()
+    }
+
+    /// Reads installed Homebrew formulae through the read-only probe. Never
+    /// runs an install/upgrade; the probe only lists local inventory.
+    func loadInstalledFormulae() async {
+        guard !installedFormulaeInFlight else { return }
+        installedFormulaeInFlight = true
+        defer { installedFormulaeInFlight = false }
+        installedFormulae = await BrewInstalledFormulaeProbe(runner: .live()).list()
     }
 
     // MARK: Proxy (settings + system monitor display)
