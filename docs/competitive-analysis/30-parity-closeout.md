@@ -233,6 +233,20 @@ Verification from this pass:
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-lag2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Packages/System/Search → Apps switches measured at ~120–250ms; clicking the footer `Community feed off` indicator opens Settings → Network with the community-feed explanation.
 
+## Ninth pass (2026-12-25 — header typography/spacing matches Updatest)
+
+The owner's side-by-side screenshot showed the Apps header was compressed and oversized compared with Updatest. Fixed:
+
+- **Apps header**: title `Apps` is 13pt bold (was 16pt), subtitle is 11pt (was 12pt), column headers are 11pt medium (was 12pt), horizontal padding is 5pt (was 7pt), and vertical padding is 11pt top / 4pt bottom (was 4pt / 6pt). The subtitle now uses Updatest's grammar: `1 needs your help` (was `1 need your help`). Pixel comparison against Updatest's live Apps header: title band 14.5–26pt, subtitle 30–39.5pt, divider 74pt — all match Updatest's measured bands.
+- **Packages/System headers**: title 13pt bold, 11pt column headers, 5pt horizontal padding, 15pt top / 3pt bottom padding, and removed the extra System table-header top padding, aligning their header height/typography with Updatest.
+
+Verification from this pass:
+
+- `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-lag.log`).
+- `swiftlint lint`: **0 serious errors** (`/tmp/lint-lag.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- Live-verified: Apps header bands match Updatest (`/tmp/header-final2.png`); Packages header rechecked (`/tmp/our-packages-final.png`).
+
 ## Honest readiness
 
 | Area | Readiness |

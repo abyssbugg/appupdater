@@ -165,7 +165,7 @@ struct SystemUpdatesView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("System")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(UpdatestTheme.primaryText)
             Spacer(minLength: 8)
             Button {
@@ -181,9 +181,9 @@ struct SystemUpdatesView: View {
             .disabled(appState.systemLoading)
             .help("Check system updates")
         }
-        .padding(.horizontal, 7)
-        .padding(.top, 4)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 5)
+        .padding(.top, 15)
+        .padding(.bottom, 3)
         .background(UpdatestTheme.headerBackground)
     }
 
@@ -261,9 +261,8 @@ struct SystemUpdatesView: View {
             .frame(width: 170, alignment: .leading)
             Color.clear.frame(width: 22, height: 1)
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 11, weight: .medium))
         .foregroundStyle(UpdatestTheme.secondaryText)
-        .padding(.top, 6)
         .padding(.bottom, 6)
         .background(UpdatestTheme.headerBackground)
     }

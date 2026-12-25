@@ -229,8 +229,9 @@ struct AppListPane: View {
         if needHelpCount == 0 {
             return String(updatesCount) + " " + updateWord + " available"
         }
+        let helpWord = needHelpCount == 1 ? "needs" : "need"
         return String(updatesCount) + " " + updateWord + " available, "
-            + String(needHelpCount) + " need your help"
+            + String(needHelpCount) + " " + helpWord + " your help"
     }
 
     var body: some View {
@@ -317,10 +318,10 @@ struct AppListPane: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Apps")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(UpdatestTheme.primaryText)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(.system(size: 11))
                     .foregroundStyle(UpdatestTheme.secondaryText)
             }
             Spacer(minLength: 8)
@@ -357,9 +358,9 @@ struct AppListPane: View {
                 .help(updateAllHelp)
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 5)
+        .padding(.top, 11)
+        .padding(.bottom, 4)
         .background(UpdatestTheme.headerBackground)
     }
 
@@ -469,7 +470,7 @@ struct AppListPane: View {
             Color.clear.frame(width: 84, height: 1)
             Color.clear.frame(width: 22, height: 1)
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 11, weight: .medium))
         .foregroundStyle(UpdatestTheme.secondaryText)
         .padding(.bottom, 6)
         .background(UpdatestTheme.headerBackground)
