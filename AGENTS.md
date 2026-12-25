@@ -115,6 +115,7 @@ The standing gate CLAUDE.md §6 requires. Copy-paste commands only. **All lines 
 swift build                                    # PROVEN exit=0 (close-out union)
 swift test                                     # PROVEN 847 tests / 71 suites, exit=0 (2026-10-30 trust audit; earlier ×3 stability runs at 227/20)
                                                # PLUS: 2 CONCURRENT full swift test runs both green, 0 failures (flake-proof protocol)
+Scripts/coverage.sh                            # PROVEN exit=0, 1113 tests / 105 suites; overall lines 82.94% (14889/17951), regions 76.91%, functions 79.56% (BenchmarkHarnessTests skipped in coverage run only)
 swiftlint lint                                 # PROVEN 0 error-severity hits (lint gate REAL: swiftlint 0.65.1, calibrated .swiftlint.yml)
 Scripts/make-app.sh release                    # PROVEN "Assembled: build/AppUpdater.app"
 codesign -v --strict build/AppUpdater.app      # PROVEN OK (adhoc)
@@ -137,6 +138,7 @@ sign_update --verify (Phase 5)                 # PROVEN exit=0 on the signed art
 ## Gotcha ledger (read before touching the matching area)
 
 ```
+- **Coverage run skips BenchmarkHarnessTests (2026-12-25)** — `swift test --enable-code-coverage` instruments every basic block, and the benchmark harness's wall-clock thresholds fail under coverage + parallel test load (`version-comparator` 3589ms vs 3000ms; passes in isolation at 2.0s). `Scripts/coverage.sh` skips `BenchmarkHarnessTests` in the coverage run only (override with `COVERAGE_SKIP=`); the regular `swift test` gate still runs it. Discover coverage paths via `swift build --show-bin-path` + `swift test --show-codecov-path` (this machine's Xcode-beta toolchain puts products under `.build/out/Products/Debug`, not `.build/debug`). Artifacts: `build/coverage/` (gitignored), uploaded by CircleCI `store_artifacts`.
 - **Sparkle trigger uses the embedded Sparkle 2 engine with the target app as host bundle (2026-12-24)** — `SparkleTriggerCoordinator` requires `Contents/Frameworks/Sparkle.framework` in the target app, creates `SPUUpdater(hostBundle:applicationBundle:userDriver:delegate:)` with the target bundle, starts it, and calls `checkForUpdates()`. It is click-driven only and times out after 120s; never auto-trigger it. Apps with an EdDSA-verified in-app install still use the verified chain by default.
 - **Scheduled-check battery pause is separate from the auto-apply battery gate (2026-12-24)** — `SchedulePolicy.pauseChecksOnBattery` defaults false (Updatest parity: scheduled checks run on battery); `SchedulePolicy.skipOnBattery` defaults true and remains the auto-apply exclusion gate. Do not collapse the two fields.
 - **Apple catalog dist descriptions are escaped shell strings (2026-12-24)** — `SU_DESCRIPTION` in Apple's `.dist` files is single-quoted with `\'` escapes and contains full HTML including `<style>`/`<head>`; a naive `'([^']*)'` regex truncates at the first CSS apostrophe. `SoftwareUpdateNotesService` matches escaped quotes, unescapes them, and strips `<style>`/`<script>`/`<head>` before converting to plain text. Test: `parseDistHandlesEscapedApostrophesAndStripsStyles`.
