@@ -689,7 +689,7 @@ extension AppState {
 
     /// True when the row's update comes from the app's own Sparkle feed.
     func isSparkleManagedUpdate(_ row: AppRow) -> Bool {
-        guard row.updateAvailable, row.app.sparkleFeedURL != nil else { return false }
+        guard row.updateAvailable, !row.app.isMacAppStore, row.app.sparkleFeedURL != nil else { return false }
         if row.check?.resolved?.source == .sparkle { return true }
         return managedUpdater(for: row)?.kind == .sparkle
     }
