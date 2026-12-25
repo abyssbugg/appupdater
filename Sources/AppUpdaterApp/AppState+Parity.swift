@@ -628,7 +628,8 @@ extension AppState {
         let action = AppActionPlanner.uninstallCommand(
             for: row.app,
             caskToken: caskToken(for: row),
-            appStoreID: appStoreID(for: row))
+            appStoreID: appStoreID(for: row),
+            masPath: preferences.customMasPath)
         stageCommand(action.command ?? "")
         lastActionMessage = action.note
     }
@@ -680,7 +681,8 @@ extension AppState {
             lastActionMessage = "No App Store ID is known for this app."
             return
         }
-        if preferences.showAppStoreOptionsForTerminal, let mas = AppActionPlanner.masCLIPath() {
+        if preferences.showAppStoreOptionsForTerminal,
+           let mas = AppActionPlanner.masCLIPath(customPath: preferences.customMasPath) {
             stageCommand(mas + " upgrade " + String(id))
         } else if let url = URL(string: "macappstore://apps.apple.com/app/id" + String(id)) {
             openURL(url)

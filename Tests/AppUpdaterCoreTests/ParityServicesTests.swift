@@ -665,3 +665,39 @@ import Foundation
         #expect(package.receiptVersion == nil)
     }
 }
+
+@Suite(.serialized)
+struct MASCLIPathTests {
+    @Test func customMasPathIsPreferredWhenExecutable() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("appupdater-maspath-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let custom = dir.appendingPathComponent("mas")
+        try "#!/bin/sh\nexit 0\n".write(to: custom, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: custom.path)
+
+        #expect(AppActionPlanner.masCLIPath(customPath: custom.path) == custom.path)
+
+        let app = InstalledApp(
+            bundleIdentifier: "com.example.store",
+            name: "Store App",
+            path: "/Applications/Store App.app",
+            shortVersion: "1.0",
+            isMacAppStore: true)
+        let claim = UpdateInfo(source: .mas, newestShortVersion: "2.0", appStoreID: 123456)
+        let row = AppRow(app: app, check: UpdateCheck(app: app, candidates: [claim], resolved: claim), decision: RuleDecision())
+        let update = AppActionPlanner.updateCommand(for: row, masPath: custom.path)
+        #expect(update?.command == custom.path + " upgrade 123456")
+        let uninstall = AppActionPlanner.uninstallCommand(
+            for: app, caskToken: nil, appStoreID: 123456, masPath: custom.path)
+        #expect(uninstall.command == "sudo " + custom.path + " uninstall 123456")
+    }
+
+    @Test func missingCustomMasPathFallsBackToDefaults() {
+        let path = AppActionPlanner.masCLIPath(customPath: "/nonexistent/mas")
+        if let path {
+            #expect(AppActionPlanner.masPaths.contains(path))
+        }
+    }
+}

@@ -118,7 +118,8 @@ struct SettingsAdvancedView: View {
         }
         .frame(minWidth: 580, minHeight: 600)
         .task {
-            environmentStatus = await EnvironmentProbe.live.probe()
+            environmentStatus = await EnvironmentProbe.live.probe(
+                customMasPath: appState.preferences.customMasPath)
         }
     }
 

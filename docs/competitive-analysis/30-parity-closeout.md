@@ -273,16 +273,16 @@ The deep-study reconciliation (`25-updatest-deep-study.md` §19) listed 10 resid
 - **Sparkle attributes:** `AppcastParser` parses `sparkle:phasedRolloutInterval` and `sparkle:installationType`; `UpdateInfo` carries both and `SparkleSource.sourceDetail` reports them.
 - **Soft-timeout feed checks:** `UpdateCheckEngine.sourceTimeout` (default 20s) races each source; a slow source is cancelled, recorded in `failures` + `UpdateCheck.softTimedOutSources`, and the batch continues.
 - **Electron provider taxonomy:** `ElectronProvider` (generic/github/s3/spaces/keygen/snapStore/custom/squirrelServer) + `ElectronInfo`; provider-specific HTTPS URL construction (s3 bucket/endpoint, DigitalOcean Spaces, generic/custom/keygen/squirrelServer), channel-specific feed variants, and provider detail in `sourceDetail`.
-- **Environment probe depth:** new `EnvironmentStatus` + `EnvironmentProbe` (Homebrew, network, mas CLI/version/sudo/outdated, Microsoft AutoUpdate, default browser) surfaced in Settings → Advanced → Environment.
+- **Environment probe depth:** new `EnvironmentStatus` + `EnvironmentProbe` (Homebrew, network, mas CLI/version/sudo/outdated, Microsoft AutoUpdate, default browser) surfaced in Settings → Advanced → Environment. The Settings → Discovery custom mas path is now honored by `AppActionPlanner.masCLIPath(customPath:)`, MAS upgrade/uninstall commands, and the environment probe (falling back to `/opt/homebrew/bin/mas` and `/usr/local/bin/mas`).
 - **Engine telemetry:** new `UpdateCheckMetrics.swift` (`SourceTiming`, `AppCheckTiming`, `SourceCheckMetrics`, `UpdateCheckMetrics`); per-source timings + per-app duration recorded, `checkAllWithMetrics` returns batch metrics with slowest-app and per-source aggregates, and the Apps pipeline logs the slowest app per batch to the console.
 - **UI-state persistence:** new `NavigationState` + `NavigationStateStore` (`navigation.json`) persists selected tab, per-tab filters/sort/source/query/selection, and detail-pane visibility; wired into Apps, Packages, System, and Search.
 
 Verification from this pass:
 
-- `swift test`: **1108 tests / 104 suites passed** (`/tmp/test-residual2.log`).
+- `swift test`: **1111 tests / 105 suites passed** (`/tmp/test-maspath-full.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-residual2.log`).
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-residual.log`); `codesign -v --strict` OK; `plutil -lint` OK.
-- New test suites: `GatekeeperCheckTests`, `DMGMagicTests`, `ElectronProviderTests`, `EnvironmentStatusTests`, `UpdateCheckMetricsTests`, `NavigationStateTests`; Sparkle attribute test added to `SparkleSourceTests`, soft-timeout test added to `EngineConcurrencyTests`.
+- New test suites: `GatekeeperCheckTests`, `DMGMagicTests`, `ElectronProviderTests`, `EnvironmentStatusTests`, `UpdateCheckMetricsTests`, `NavigationStateTests`, `MASCLIPathTests`; Sparkle attribute test added to `SparkleSourceTests`, soft-timeout test added to `EngineConcurrencyTests`.
 
 ## Honest readiness
 

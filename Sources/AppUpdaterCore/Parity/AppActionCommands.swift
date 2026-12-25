@@ -36,15 +36,24 @@ public enum AppActionPlanner {
     public static let masPaths = ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"]
     public static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
 
-    public static func masCLIPath() -> String? {
-        masPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
+    public static func masCLIPath(customPath: String? = nil) -> String? {
+        if let custom = customPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !custom.isEmpty,
+           FileManager.default.isExecutableFile(atPath: custom) {
+            return custom
+        }
+        return masPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     public static func brewPath() -> String? {
         brewPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    public static func actions(for row: AppRow, caskToken: String? = nil) -> [AppActionCommand] {
+    public static func actions(
+        for row: AppRow,
+        caskToken: String? = nil,
+        masPath: String? = nil
+    ) -> [AppActionCommand] {
         var result: [AppActionCommand] = []
         let update = row.check?.resolved
         let token = caskToken ?? update?.caskToken
@@ -60,7 +69,7 @@ public enum AppActionPlanner {
         if row.updateAvailable {
             if row.app.isMacAppStore {
                 if let id = update?.appStoreID {
-                    if let mas = masCLIPath() {
+                    if let mas = masCLIPath(customPath: masPath) {
                         result.append(AppActionCommand(
                             kind: "mas.upgrade",
                             title: "Update in Terminal (mas)",
@@ -130,12 +139,16 @@ public enum AppActionPlanner {
         return result
     }
 
-    public static func updateCommand(for row: AppRow, caskToken: String? = nil) -> AppActionCommand? {
+    public static func updateCommand(
+        for row: AppRow,
+        caskToken: String? = nil,
+        masPath: String? = nil
+    ) -> AppActionCommand? {
         let update = row.check?.resolved
         let token = caskToken ?? update?.caskToken
         if row.app.isMacAppStore {
             guard let id = update?.appStoreID else { return nil }
-            if let mas = masCLIPath() {
+            if let mas = masCLIPath(customPath: masPath) {
                 return AppActionCommand(
                     kind: "mas.upgrade",
                     title: "Update in Terminal (mas)",
@@ -165,13 +178,18 @@ public enum AppActionPlanner {
     public static func uninstallCommand(
         for app: InstalledApp,
         caskToken: String? = nil,
-        appStoreID: Int? = nil
+        appStoreID: Int? = nil,
+        masPath: String? = nil
     ) -> AppActionCommand {
         if app.isMacAppStore, let id = appStoreID {
+            let custom = masPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let mas = (!custom.isEmpty && FileManager.default.isExecutableFile(atPath: custom))
+                ? custom
+                : "mas"
             return AppActionCommand(
                 kind: "mas.uninstall",
                 title: "Uninstall in Terminal (mas)",
-                command: "sudo mas uninstall " + String(id),
+                command: "sudo " + mas + " uninstall " + String(id),
                 note: "Removes the app through mas. Terminal asks for your administrator password.",
                 requiresAdmin: true,
                 destructive: true)

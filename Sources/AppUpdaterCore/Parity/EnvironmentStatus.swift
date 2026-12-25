@@ -73,9 +73,12 @@ public struct EnvironmentProbe: Sendable {
 
     public static let live = EnvironmentProbe()
 
-    public func probe() async -> EnvironmentStatus {
+    public func probe(customMasPath: String? = nil) async -> EnvironmentStatus {
         let hasBrew = brewPaths.contains(where: fileExists)
-        let masPath = masPaths.first(where: fileExists)
+        let custom = customMasPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let masPath = (!custom.isEmpty && fileExists(custom))
+            ? custom
+            : masPaths.first(where: fileExists)
         var version: String?
         if let masPath {
             let output = await run(masPath, ["version"])
