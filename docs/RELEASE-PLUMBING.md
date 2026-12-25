@@ -243,9 +243,11 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
 **Codacy** (cloud static analysis):
 - `.codacy.yml` committed (2026-12-25 calibration; renamed from `codacy.yml`,
   which Codacy Cloud did not detect — only `.codacy.yml`/`.codacy.yaml` are
-  read). Excludes build output only; Tests, `Package.resolved` and docs stay in
-  scope so Trivy/Opengrep security scanning is never hidden. SwiftLint inherits
-  `.swiftlint.yml` in configuration-file mode — no second divergent rule set.
+  read). Excludes generated/build/workspace output only (`build/`, `.build/`,
+  `.worktrees/`, `.swiftpm/`, `DerivedData/`); Tests, `Package.resolved` and
+  docs stay in scope so Trivy/Opengrep security scanning is not hidden outside
+  generated/workspace output. SwiftLint inherits `.swiftlint.yml` in
+  configuration-file mode — no second divergent rule set.
 - **Owner web step:** install the Codacy GitHub App on the repo at codacy.com.
 - **2026-10-27 update — DONE:** "Codacy Production" installation 106886062 confirmed in
   GitHub settings; the dashboard at app.codacy.com/gh/abyssbugg/appupdater/dashboard is
@@ -270,9 +272,10 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   vulns) because the installed adapters have NO Swift linter; Swift lint
   correctness remains swiftlint's job (CI + local gate), and the AI review
   layer covers Swift semantics. This division is deliberate, not a gap.
-  2026-12-25: excludes narrowed to build output only so Trivy scans
-  `Package.resolved` and docs; this local config has no effect on Codacy Cloud
-  (see `docs/CODACY-POLICY.md`).
+  2026-12-25: excludes narrowed to generated/build/workspace output
+  (`build/`, `.build/`, `.worktrees/`, `.swiftpm/`, `DerivedData/`) so Trivy
+  scans `Package.resolved` and docs; this local config has no effect on Codacy
+  Cloud (see `docs/CODACY-POLICY.md`).
 - `VERITY.md` at repo root.
 - **2026-10-27 update — CLOUD CONNECTION COMPLETE (the FORBIDDEN gap is closed):**
   the "Verity auth" GitHub App (installation 175623405, by Codacy) was confirmed in the

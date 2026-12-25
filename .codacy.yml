@@ -15,10 +15,11 @@
 #   quality gate configured in the Codacy UI (Settings -> Gates). This file
 #   cannot change gate thresholds, enable/disable tools, or set pattern
 #   severities; those are owner actions in the Codacy UI.
-# - Exclusions below cover generated/build output only. Tests, Package.resolved
-#   and docs are intentionally NOT excluded so Trivy (secrets, dependency
-#   vulnerabilities, malicious packages) and Opengrep (SAST) keep scanning
-#   them. Do not add security-relevant paths here.
+# - Exclusions below cover generated/build/workspace output only (`build/`,
+#   `.build/`, `.worktrees/`, `.swiftpm/`, `DerivedData/`). Tests,
+#   Package.resolved and docs are intentionally NOT excluded so Trivy
+#   (secrets, dependency vulnerabilities, malicious packages) and Opengrep
+#   (SAST) keep scanning them. Do not add security-relevant paths here.
 exclude_paths:
   - "build/**"
   - ".build/**"
@@ -38,5 +39,6 @@ engines:
       - ".worktrees/**"
       - ".swiftpm/**"
       - "DerivedData/**"
-  # Security engines (trivy, opengrep) are deliberately left unconfigured:
-  # no path exclusions, so security findings are never hidden.
+  # Security engines (trivy, opengrep) inherit the global generated-output
+  # exclusions above; no security-specific path exclusions are configured,
+  # so security findings outside generated/workspace output are not hidden.

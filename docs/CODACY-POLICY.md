@@ -9,9 +9,10 @@
 ## 1. Policy source of truth
 
 - `.swiftlint.yml` + `docs/RELEASE-PLUMBING.md §3`: style rules are
-  **warnings**; `force_cast` / `force_try` / `force_unwrapping` are **errors**
-  in shipping code; tests are excluded from `force_*` errors by policy; style
-  warnings stay visible, never hidden.
+  **warnings**; `force_cast` / `force_try` are **errors** in shipping code
+  with Tests excluded; `force_unwrapping` is an **error** in shipping code
+  and Tests (test-fixture hits are queued for root-cause source fixes, not
+  config tricks); style warnings stay visible, never hidden.
 - The repo's own gate is `swiftlint lint` (0 error-severity hits) plus CI.
   Codacy is a secondary dashboard, not the source of truth for Swift lint.
 
@@ -41,13 +42,18 @@
   dot-prefixed file at the repo root (`.codacy.yml` or `.codacy.yaml`); the
   previous `codacy.yml` was not detected (`codacy-analysis
   validate-configuration` reported "No .codacy.yaml or .codacy.yml found").
-  Excludes build output only. It cannot enable/disable tools, set pattern
-  severities, or change gate thresholds. Because a `.codacy.yml` exists,
-  Codacy UI ignore rules no longer apply (per Codacy docs); all ignores must
-  live in this file.
+  Excludes generated/build/workspace output only (`build/**`, `.build/**`,
+  `.worktrees/**`, `.swiftpm/**`, `DerivedData/**`). Tests, `Package.resolved`
+  and docs stay in scope. Security engines inherit the global exclusions
+  above; no security-specific exclusions are configured. It cannot
+  enable/disable tools, set pattern severities, or change gate thresholds.
+  Because a `.codacy.yml` exists, Codacy UI ignore rules no longer apply (per
+  Codacy docs); all ignores must live in this file.
 - **`.codacy/codacy.config.json`** — local `@codacy/analysis-cli` config used
-  by Verity. Trivy-only; it has **no effect on Codacy Cloud**. Excludes build
-  output only so Trivy scans `Package.resolved` and docs.
+  by Verity. Trivy-only; it has **no effect on Codacy Cloud**. Excludes the
+  same generated/build/workspace output (`**/build/**`, `**/.build/**`,
+  `**/.worktrees/**`, `**/.swiftpm/**`, `**/DerivedData/**`) so Trivy scans
+  `Package.resolved` and docs.
 - **`.swiftlint.yml`** — SwiftLint rules and thresholds; Codacy reads it in
   configuration-file mode. Codacy assigns its own issue severities and gate
   counts.
@@ -96,9 +102,10 @@ zero critical/security.** Categories: ErrorProne 10 high; Complexity 13 medium
 **In-repo (this calibration):**
 
 - `.codacy.yml` renamed from `codacy.yml` (old name was not detected), invalid
-  `enabled: true` removed, excludes narrowed to build output. Tests,
-  `Package.resolved` and docs stay in scope so Trivy/Opengrep security
-  scanning is never hidden.
+  `enabled: true` removed, excludes narrowed to generated/build/workspace
+  output (`build/`, `.build/`, `.worktrees/`, `.swiftpm/`, `DerivedData/`).
+  Tests, `Package.resolved` and docs stay in scope so Trivy/Opengrep security
+  scanning is not hidden outside generated/workspace output.
 - `.codacy/codacy.config.json` excludes narrowed to build output so local
   Trivy scans `Package.resolved` and docs.
 - No Swift source or test changes.
@@ -113,8 +120,10 @@ zero critical/security.** Categories: ErrorProne 10 high; Complexity 13 medium
 - **Code patterns page:** tool enable/disable, pattern severities, SwiftLint
   "Configuration file" toggle (verify it is on; evidence suggests it is),
   per-tool ignored paths.
-- Because `.codacy.yml` exists, UI ignore rules no longer apply; port any
-  needed UI ignore rules into `.codacy.yml`.
+- **UI ignore-rule migration:** because `.codacy.yml` exists, Codacy UI
+  ignore rules no longer apply once the file is on the default branch. Check
+  the Codacy UI ignore list and port any still-needed paths into
+  `.codacy.yml` before relying on the new file.
 - If the owner wants Tests excluded from Codacy's SwiftLint engine, that is a
   policy decision for the UI/`.codacy.yml`; this change intentionally does not,
   because `.swiftlint.yml` includes Tests and repo policy keeps style warnings
@@ -127,19 +136,25 @@ SwiftLint 0.65.1 does not support per-rule path `excluded` keys; the
 `excluded: [Tests]` entries under `force_cast` / `force_try` in `.swiftlint.yml`
 are not applied by SwiftLint (verified with a temp fixture; `force_unwrapping`
 warns "invalid key(s) 'excluded'"). The documented policy "tests excluded from
-`force_*` errors" is therefore enforced by review/source fixes, not SwiftLint
-config; the current tree has 0 `force_*` errors. Codacy's `.codacy.yml` cannot
+`force_cast` / `force_try` errors" is therefore enforced by review/source
+fixes, not SwiftLint config; the current tree has 0 `force_*` errors. Codacy's `.codacy.yml` cannot
 express per-pattern path exclusions either. Fixing `.swiftlint.yml` is out of
 scope for this calibration; if the policy needs mechanical enforcement, a
 follow-up should either adjust the policy wording or add a lint wrapper.
 
 ## 7. Verification
 
+Full standing gate run on this branch (2026-12-25):
+
+- `swift build` — exit 0.
+- `swift test` — 1115 tests / 106 suites passed.
+- `swiftlint lint --quiet` — exit 0, 0 error-severity hits (375 style warnings).
+- `Scripts/make-app.sh release` — Assembled `build/AppUpdater.app`.
+- `codesign -v --strict build/AppUpdater.app` — OK.
+- `plutil -lint build/AppUpdater.app/Contents/Info.plist` — OK.
 - `python3 -c 'import yaml; yaml.safe_load(open(".codacy.yml"))'` — parses
   (dict with `exclude_paths` and `engines`).
 - `codacy-analysis validate-configuration` — "✔ .../.codacy.yml is a valid
   Codacy configuration file".
 - `python3 -m json.tool .codacy/codacy.config.json` — parses.
-- `swiftlint lint` — "Found 375 violations, 0 serious in 263 files" (warnings
-  only; no Swift changes).
 - `git diff --name-only` — no `.swift` files changed.
