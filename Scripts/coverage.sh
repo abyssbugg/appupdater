@@ -60,11 +60,10 @@ CODECOV_JSON="$(swift test --show-codecov-path 2>/dev/null | tail -1 || true)"
 if [ -z "$CODECOV_JSON" ]; then
     CODECOV_JSON="$(swift test --show-codecov-path 2>&1 >/dev/null | tail -1 || true)"
 fi
-if [ -n "$CODECOV_JSON" ]; then
-    CODECOV_DIR="$(dirname "$CODECOV_JSON")"
-else
-    CODECOV_DIR="$BIN_PATH/codecov"
-fi
+case "$CODECOV_JSON" in
+    /*/codecov/*.json) CODECOV_DIR="$(dirname "$CODECOV_JSON")" ;;
+    *) CODECOV_DIR="$BIN_PATH/codecov" ;;
+esac
 PROFDATA="$CODECOV_DIR/default.profdata"
 
 # Never report stale coverage: remove previous artifacts before the run.
