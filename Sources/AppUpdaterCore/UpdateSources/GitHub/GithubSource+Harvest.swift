@@ -41,10 +41,10 @@ extension GithubSource {
     /// Scores candidates by vendor/app-name affinity and caps the result at 2.
     static func repoRefs(fromBundlePath path: String, appName: String, bundleIdentifier: String) -> [RepoRef] {
         let bundleURL = URL(fileURLWithPath: path, isDirectory: true)
-        var datas: [Data] = []
+        var datas: [(data: Data, truncated: Bool)] = []
         let plistURL = bundleURL.appendingPathComponent("Contents/Info.plist")
         if let data = try? Data(contentsOf: plistURL) {
-            datas.append(data)
+            datas.append((data, false))
         }
         let executableName = (InfoProbe.infoDictionary(appBundleURL: bundleURL)["CFBundleExecutable"] as? String)
             ?? bundleURL.deletingPathExtension().lastPathComponent
@@ -55,14 +55,16 @@ extension GithubSource {
         let resolvedExecutable = executableURL.resolvingSymlinksInPath().path
         if resolvedExecutable.hasPrefix(resolvedBundle + "/"),
            let data = try? Data(contentsOf: executableURL, options: .mappedIfSafe) {
-            datas.append(Data(data.prefix(512 * 1024 * 1024)))
+            let cap = 512 * 1024 * 1024
+            let truncated = data.count > cap
+            datas.append((truncated ? Data(data.prefix(cap)) : data, truncated))
         }
         let vendorTokens = CaskMatching.tokens(from: bundleIdentifier)
         let appTokens = CaskMatching.tokens(from: appName)
         var scored: [(ref: RepoRef, score: Int)] = []
         var seen = Set<RepoRef>()
-        for data in datas {
-            for ref in githubRefs(in: data) where seen.insert(ref).inserted {
+        for (data, truncated) in datas {
+            for ref in githubRefs(in: data, truncated: truncated) where seen.insert(ref).inserted {
                 let ownerTokens = CaskMatching.tokens(from: ref.owner)
                 let repoTokens = CaskMatching.tokens(from: ref.repo)
                 var score = 0
@@ -90,7 +92,7 @@ extension GithubSource {
 
     /// Extracts `github.com/<owner>/<repo>` references from raw bytes. A
     /// byte-level search avoids decoding multi-hundred-MB binaries to String.
-    static func githubRefs(in data: Data) -> [RepoRef] {
+    static func githubRefs(in data: Data, truncated: Bool = false) -> [RepoRef] {
         let needle = Data("github.com/".utf8)
         var refs: [RepoRef] = []
         var searchStart = data.startIndex
@@ -111,9 +113,13 @@ extension GithubSource {
                    let repoRange = Range(match.range(at: 2), in: tail) {
                     let owner = String(tail[ownerRange])
                     var repo = String(tail[repoRange])
-                    if repo.lowercased().hasSuffix(".git") { repo.removeLast(4) }
-                    if let ref = RepoRef.validated(owner: owner, repo: repo) {
-                        refs.append(ref)
+                    let repoReachesTruncatedEnd = truncated && tailEnd == data.endIndex
+                        && repoRange.upperBound == tail.endIndex
+                    if !repoReachesTruncatedEnd {
+                        if repo.lowercased().hasSuffix(".git") { repo.removeLast(4) }
+                        if let ref = RepoRef.validated(owner: owner, repo: repo) {
+                            refs.append(ref)
+                        }
                     }
                 }
             }

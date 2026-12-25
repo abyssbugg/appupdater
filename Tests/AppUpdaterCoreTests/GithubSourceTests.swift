@@ -811,4 +811,14 @@ struct GithubSourceTests {
         #expect(GithubSource.repoRefs(
             fromBundlePath: app.path, appName: "Foo", bundleIdentifier: "com.example.foo").isEmpty)
     }
+
+    @Test func githubRefsDropsReferenceCutAtTruncatedEnd() {
+        let complete = Data("github.com/yetone/magpie-releases".utf8)
+        let followed = Data("github.com/yetone/magpie-releases ".utf8)
+        let cut = Data("github.com/yetone/magpie-releases-desktop".utf8)
+
+        #expect(GithubSource.githubRefs(in: complete, truncated: false).map(\.slug) == ["yetone/magpie-releases"])
+        #expect(GithubSource.githubRefs(in: followed, truncated: true).map(\.slug) == ["yetone/magpie-releases"])
+        #expect(GithubSource.githubRefs(in: cut, truncated: true).isEmpty)
+    }
 }
