@@ -199,7 +199,7 @@ Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-final-pass3.log`; includes the new battery default test and Sparkle action-title assertion).
 - `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-final-pass4.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-final3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-final4.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live launch verified on the final build: Apps list opens; footer shows `just now, next check due` (no battery pause by default); selecting AdGuard (Sparkle source) shows the managed-updater card and the detail More menu contains `Trigger Sparkle Update` (`/tmp/final6-apps.png`). The Sparkle trigger itself was not clicked against a real app to avoid updating installed apps without approval; battery default and adoption copy are covered by tests/build.
 
 ## Honest readiness
