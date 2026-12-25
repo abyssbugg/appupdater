@@ -26,12 +26,21 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
+mkdir -p "$REPO_ROOT/.build"
+LOCK_DIR="$REPO_ROOT/.build/coverage.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo "FAIL: another coverage run is in progress (remove $LOCK_DIR if stale)" >&2
+    exit 1
+fi
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+
 OUT_DIR="${COVERAGE_OUT_DIR:-$REPO_ROOT/build/coverage}"
 mkdir -p "$OUT_DIR"
 LOG="$OUT_DIR/coverage-test.log"
 REPORT="$OUT_DIR/coverage-report.txt"
 EXPORT_JSON="$OUT_DIR/coverage-export.json"
 SUMMARY="$OUT_DIR/coverage-summary.txt"
+rm -f "$LOG" "$REPORT" "$EXPORT_JSON" "$SUMMARY"
 
 command -v xcrun >/dev/null 2>&1 || {
     echo "FAIL: xcrun not found — Xcode command line tools are required" >&2
@@ -57,11 +66,6 @@ else
     CODECOV_DIR="$BIN_PATH/codecov"
 fi
 PROFDATA="$CODECOV_DIR/default.profdata"
-
-TEST_BINARY="$BIN_PATH/AppUpdaterCoreTests.xctest/Contents/MacOS/AppUpdaterCoreTests"
-if [ ! -x "$TEST_BINARY" ]; then
-    TEST_BINARY="$(find "$BIN_PATH" -type f -path '*AppUpdaterCoreTests.xctest*' -name AppUpdaterCoreTests 2>/dev/null | head -1)"
-fi
 
 # Never report stale coverage: remove previous artifacts before the run.
 if [ -n "$CODECOV_DIR" ] && [ -d "$CODECOV_DIR" ]; then
@@ -92,6 +96,11 @@ grep -qE "Test run with [1-9][0-9]* tests" "$LOG" || {
     exit 1
 }
 grep "Test run with" "$LOG" | tail -1
+
+TEST_BINARY="$BIN_PATH/AppUpdaterCoreTests.xctest/Contents/MacOS/AppUpdaterCoreTests"
+if [ ! -x "$TEST_BINARY" ]; then
+    TEST_BINARY="$(find "$BIN_PATH" -type f -path '*AppUpdaterCoreTests.xctest*' -name AppUpdaterCoreTests 2>/dev/null | head -1)"
+fi
 
 if [ ! -s "$PROFDATA" ]; then
     FOUND_PROFDATA="$(find "$BIN_PATH" -type f -name default.profdata 2>/dev/null | head -1)"
@@ -130,11 +139,11 @@ xcrun llvm-cov export "$TEST_BINARY" \
     exit 1
 }
 
-python3 - "$EXPORT_JSON" "$SUMMARY" "$SKIP_REGEX" <<'PYEOF'
+python3 - "$EXPORT_JSON" "$SUMMARY" "$SKIP_REGEX" "$REPO_ROOT" <<'PYEOF'
 import json
 import sys
 
-export_path, summary_path, skip_regex = sys.argv[1], sys.argv[2], sys.argv[3]
+export_path, summary_path, skip_regex, repo_root = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 with open(export_path, encoding="utf-8") as fh:
     data = json.load(fh)
 files = data["data"][0]["files"]
@@ -144,11 +153,12 @@ overall = {m: [0, 0] for m in metrics}
 groups = {}
 targets = set()
 
+sources_root = repo_root.rstrip("/") + "/Sources/"
 for entry in files:
     name = entry["filename"]
-    if "/Sources/" not in name:
+    if not name.startswith(sources_root):
         continue
-    rel = name.split("/Sources/", 1)[1]
+    rel = name[len(sources_root):]
     parts = rel.split("/")
     target = parts[0]
     targets.add(target)
@@ -182,8 +192,8 @@ lines.append(
     )
 )
 lines.append("")
-lines.append("Per module:")
-lines.append("  {:<32} {:>9} {:>9} {:>9}".format("Module", "Lines", "Regions", "Functions"))
+lines.append("Per source directory:")
+lines.append("  {:<32} {:>9} {:>9} {:>9}".format("Directory", "Lines", "Regions", "Functions"))
 for key in sorted(groups):
     bucket = groups[key]
     lines.append("  {:<32} {:>8.2f}% {:>8.2f}% {:>8.2f}%".format(
