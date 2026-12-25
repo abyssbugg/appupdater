@@ -1,7 +1,7 @@
 # 29 — Implementation close-out (M1–M4, T1–T20)
 
 **Date:** 2026-12-24
-**Status:** implemented, tested, release-built and live-launched; working tree left uncommitted (no commit/push/PR requested).
+**Status:** implemented, tested, release-built and live-launched; committed and pushed on `feat/updatest-parity-closeout` (PR #4).
 
 ## What shipped
 

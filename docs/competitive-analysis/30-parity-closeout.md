@@ -1,7 +1,7 @@
 # 30 — Updatest parity close-out
 
 **Date:** 2026-12-24
-**Status:** parity implementation complete, tested, release-built and live-verified against Updatest 3.1.3; working tree left uncommitted (no commit/push/PR requested).
+**Status:** parity implementation complete, tested, release-built and live-verified against Updatest 3.1.3; committed and pushed on `feat/updatest-parity-closeout` (PR #4).
 
 ## Evidence source
 
