@@ -13,6 +13,11 @@ version: 2.1
 #   green run is a failure, not a pass.
 # - swiftlint: correctness rules (force_cast/force_try/force_unwrapping) are
 #   ERRORS per .swiftlint.yml policy; style stays warning.
+# - Coverage is measured by Scripts/coverage.sh (swift test
+#   --enable-code-coverage + xcrun llvm-cov) and stored as a CircleCI
+#   artifact; no third-party coverage service is used. The coverage run
+#   skips BenchmarkHarnessTests only (wall-clock thresholds fail under
+#   coverage instrumentation); the Test step above still runs the full suite.
 # - Signing stays PERSONAL-USE ad-hoc; this pipeline makes NO distribution or
 #   notarization claim (LOCKED decision 9 until owner enrolls).
 
@@ -81,6 +86,15 @@ jobs:
               echo "FAIL: correctness-relevant lint violations present"
               exit 1
             } || echo "no lint errors"
+
+      - run:
+          name: Coverage (Swift Testing + llvm-cov; artifact)
+          command: Scripts/coverage.sh
+
+      - store_artifacts:
+          path: build/coverage
+          destination: coverage
+          when: always
 
       - save_cache:
           key: spm-v1-{{ checksum "Package.resolved" }}
