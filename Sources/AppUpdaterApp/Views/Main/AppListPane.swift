@@ -731,30 +731,32 @@ struct AppTableRow: View {
                 .disabled(appState.homebrewActionInFlight != nil)
                 .help(updateHelp)
             }
-        } else if appState.isAdoptable(row) && appState.preferences.showBrewAdoption {
-            Button {
-                confirmAdopt = true
-            } label: {
-                Text("Adopt...")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? Color.black : UpdatestTheme.primaryText)
-                    .frame(width: 84, height: 28)
-                    .background(Capsule().fill(selected ? Color.white : UpdatestTheme.pillBackground))
+        } else if row.updateAvailable {
+            if appState.isAdoptable(row) && appState.preferences.showBrewAdoption {
+                Button {
+                    confirmAdopt = true
+                } label: {
+                    Text("Adopt...")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(selected ? Color.black : UpdatestTheme.primaryText)
+                        .frame(width: 84, height: 28)
+                        .background(Capsule().fill(selected ? Color.white : UpdatestTheme.pillBackground))
+                }
+                .buttonStyle(.plain)
+                .help("Adopt this app with Homebrew")
+            } else {
+                Button {
+                    openRow()
+                } label: {
+                    Text("Open...")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(selected ? Color.black : UpdatestTheme.primaryText)
+                        .frame(width: 84, height: 28)
+                        .background(Capsule().fill(selected ? Color.white : UpdatestTheme.pillBackground))
+                }
+                .buttonStyle(.plain)
+                .help("Open the app or its updater")
             }
-            .buttonStyle(.plain)
-            .help("Adopt this app with Homebrew")
-        } else {
-            Button {
-                openRow()
-            } label: {
-                Text("Open...")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? Color.black : UpdatestTheme.primaryText)
-                    .frame(width: 84, height: 28)
-                    .background(Capsule().fill(selected ? Color.white : UpdatestTheme.pillBackground))
-            }
-            .buttonStyle(.plain)
-            .help(row.updateAvailable ? "Open the app or its updater" : "Open the app")
         }
     }
 

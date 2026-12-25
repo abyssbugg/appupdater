@@ -202,6 +202,17 @@ Verification from this pass:
 - `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-final4.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live launch verified on the final build: Apps list opens; footer shows `just now, next check due` (no battery pause by default); selecting AdGuard (Sparkle source) shows the managed-updater card and the detail More menu contains `Trigger Sparkle Update` (`/tmp/final6-apps.png`). The Sparkle trigger itself was not clicked against a real app to avoid updating installed apps without approval; battery default and adoption copy are covered by tests/build.
 
+## Seventh pass (2026-12-25 — Apps action column matches Updatest)
+
+The owner noticed the Apps list showed `Open...` on every current app, while Updatest only shows `Open...` for an app that has an update AppUpdater will not install in place. Fixed `AppTableRow.actionButton`:
+
+- `Update` (or `Update (With Password)`) when `canUpdate(row)` is true.
+- `Adopt...` only when the row has an update, is adoptable, and adoption suggestions are enabled.
+- `Open...` only when the row has an update that cannot be updated in place (e.g. an App Store update or a Sparkle-only update that needs the app's own updater).
+- No action button for current/unknown apps, matching Updatest's blank action column (the detail pane and context menu still offer Open/Adopt).
+
+Live-verified on the rebuilt app: ego lite, Hopper Disassembler, and magpie show `Update`; Urban VPN (App Store update) shows `Open...`; 1Password, AdGuard, Alcove, Antigravity, and BlueMail (current) show no button (`/tmp/openfix-apps.png`).
+
 ## Honest readiness
 
 | Area | Readiness |
