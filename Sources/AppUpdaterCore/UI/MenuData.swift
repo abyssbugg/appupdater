@@ -182,44 +182,7 @@ public struct MenuData: Sendable, Equatable {
     internal static func scheduleLines(
         schedule: ScheduleSnapshot, now: Date, checkedCount: Int = 0
     ) -> [String] {
-        var lines: [String] = []
-
-        if !schedule.policy.isScheduled {
-            // Explicit off state documented on SchedulePolicy.intervalMinutes.
-            lines.append("Automatic checks: off")
-        } else if schedule.policy.usesCalendarCadence {
-            let cadence = schedule.policy.cadence ?? "daily"
-            let minutes = ScheduleEngine.clampedTimeOfDay(schedule.policy.timeOfDayMinutes)
-            let reference = schedule.state.lastFireAt ?? now
-            if let next = ScheduleEngine.nextCalendarOccurrence(
-                after: reference, cadence: cadence, minutes: minutes) {
-                if next > now {
-                    lines.append(
-                        "Next automatic check: \(Self.clockText(next)) UTC (in \(Self.countdownText(from: now, to: next)))"
-                    )
-                } else if schedule.policy.onWakeCatchUp {
-                    lines.append("Automatic check overdue — catch-up pending")
-                } else {
-                    lines.append("Automatic check overdue — waiting for the next slot")
-                }
-            } else {
-                lines.append("Next automatic check: pending (no check has run yet)")
-            }
-        } else if let last = schedule.state.lastFireAt {
-            let next = last.addingTimeInterval(TimeInterval(schedule.policy.intervalMinutes * 60))
-            if next > now {
-                lines.append(
-                    "Next automatic check: \(Self.clockText(next)) UTC (in \(Self.countdownText(from: now, to: next)))"
-                )
-            } else if schedule.policy.onWakeCatchUp {
-                lines.append("Automatic check overdue — catch-up pending")
-            } else {
-                lines.append("Automatic check overdue — waiting for the next slot")
-            }
-        } else {
-            // Never ran: no reliable next slot to render honestly.
-            lines.append("Next automatic check: pending (no check has run yet)")
-        }
+        var lines: [String] = [nextCheckLine(schedule: schedule, now: now)]
 
         if let last = schedule.state.lastFireAt {
             var line = "Last automatic check: \(Self.clockText(last)) UTC"
@@ -243,6 +206,37 @@ public struct MenuData: Sendable, Equatable {
         }
 
         return lines
+    }
+
+    /// Line 0 of the schedule section: off state, next-slot countdown, or an
+    /// honest overdue/pending line when no future slot can be computed.
+    private static func nextCheckLine(schedule: ScheduleSnapshot, now: Date) -> String {
+        guard schedule.policy.isScheduled else {
+            // Explicit off state documented on SchedulePolicy.intervalMinutes.
+            return "Automatic checks: off"
+        }
+        let next: Date?
+        if schedule.policy.usesCalendarCadence {
+            let cadence = schedule.policy.cadence ?? "daily"
+            let minutes = ScheduleEngine.clampedTimeOfDay(schedule.policy.timeOfDayMinutes)
+            let reference = schedule.state.lastFireAt ?? now
+            next = ScheduleEngine.nextCalendarOccurrence(
+                after: reference, cadence: cadence, minutes: minutes)
+        } else if let last = schedule.state.lastFireAt {
+            next = last.addingTimeInterval(TimeInterval(schedule.policy.intervalMinutes * 60))
+        } else {
+            // Never ran: no reliable next slot to render honestly.
+            next = nil
+        }
+        guard let next else {
+            return "Next automatic check: pending (no check has run yet)"
+        }
+        if next > now {
+            return "Next automatic check: \(clockText(next)) UTC (in \(countdownText(from: now, to: next)))"
+        }
+        return schedule.policy.onWakeCatchUp
+            ? "Automatic check overdue — catch-up pending"
+            : "Automatic check overdue — waiting for the next slot"
     }
 
     /// Fixed-width UTC clock "HH:mm" for a date, computed with pure integer

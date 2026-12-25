@@ -305,55 +305,22 @@ public struct AppTerminator: Sendable {
 
         func remaining() -> TimeInterval { max(0, deadline.timeIntervalSinceNow) }
 
-        // Rung 1: AppleScript quit.
-        if !current.isEmpty {
-            var delivered = false
-            for ref in current where await appleScriptQuit(ref) {
-                delivered = true
-            }
-            if delivered {
-                lastEscalation = .appleScript
-                let grace = min(stageGrace, remaining())
-                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: grace) {
-                    return QuitOutcome(
-                        wasRunning: true, escalation: .appleScript, instancesSwept: total,
-                        detail: "quit via apple_script (\(total) instance(s) swept); observed gone")
-                }
+        let rungs = Self.rungs(
+            allowForceQuit: allowForceQuit,
+            appleScript: appleScriptQuit,
+            terminate: terminate,
+            forceTerminate: forceTerminate)
+        for rung in rungs {
+            guard !current.isEmpty else { break }
+            let result = try await runRung(
+                rung, on: current,
+                timeout: { rung.cappedByStageGrace ? min(stageGrace, remaining()) : remaining() },
+                total: total, bundleIdentifier: bundleIdentifier)
+            if let outcome = result.outcome { return outcome }
+            guard result.delivered else { continue }
+            lastEscalation = rung.escalation
+            if rung.refreshesCurrent {
                 current = await running().filter { $0.bundleIdentifier == bundleIdentifier }
-            }
-        }
-
-        // Rung 2: NSRunningApplication.terminate().
-        if !current.isEmpty {
-            var delivered = false
-            for ref in current where await terminate(ref) {
-                delivered = true
-            }
-            if delivered {
-                lastEscalation = .terminate
-                let grace = min(stageGrace, remaining())
-                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: grace) {
-                    return QuitOutcome(
-                        wasRunning: true, escalation: .terminate, instancesSwept: total,
-                        detail: "quit via terminate (\(total) instance(s) swept); observed gone")
-                }
-                current = await running().filter { $0.bundleIdentifier == bundleIdentifier }
-            }
-        }
-
-        // Rung 3: opt-in forceTerminate().
-        if allowForceQuit, !current.isEmpty {
-            var delivered = false
-            for ref in current where await forceTerminate(ref) {
-                delivered = true
-            }
-            if delivered {
-                lastEscalation = .forceTerminate
-                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: remaining()) {
-                    return QuitOutcome(
-                        wasRunning: true, escalation: .forceTerminate, instancesSwept: total,
-                        detail: "quit via force_terminate (opt-in; \(total) instance(s) swept); observed gone")
-                }
             }
         }
 
@@ -366,6 +333,69 @@ public struct AppTerminator: Sendable {
                 detail: "quit\(via) (\(total) instance(s) swept); observed gone")
         }
         throw InstallerError.quitTimedOut(app: bundleIdentifier, foundRunning: true)
+    }
+
+    /// One escalation rung: which seam to call, whether its absence grace is
+    /// capped by `stageGrace`, and whether the running set is refreshed after
+    /// a delivered-but-still-running request.
+    private struct QuitRung {
+        let escalation: QuitEscalation
+        let deliver: @MainActor @Sendable (RunningRef) -> Bool
+        let cappedByStageGrace: Bool
+        let refreshesCurrent: Bool
+    }
+
+    private static func rungs(
+        allowForceQuit: Bool,
+        appleScript: @escaping @MainActor @Sendable (RunningRef) -> Bool,
+        terminate: @escaping @MainActor @Sendable (RunningRef) -> Bool,
+        forceTerminate: @escaping @MainActor @Sendable (RunningRef) -> Bool
+    ) -> [QuitRung] {
+        var rungs = [
+            QuitRung(
+                escalation: .appleScript, deliver: appleScript,
+                cappedByStageGrace: true, refreshesCurrent: true),
+            QuitRung(
+                escalation: .terminate, deliver: terminate,
+                cappedByStageGrace: true, refreshesCurrent: true),
+        ]
+        if allowForceQuit {
+            rungs.append(QuitRung(
+                escalation: .forceTerminate, deliver: forceTerminate,
+                cappedByStageGrace: false, refreshesCurrent: false))
+        }
+        return rungs
+    }
+
+    private func runRung(
+        _ rung: QuitRung,
+        on instances: [RunningRef],
+        timeout: () -> TimeInterval,
+        total: Int,
+        bundleIdentifier: String
+    ) async throws -> (delivered: Bool, outcome: QuitOutcome?) {
+        var delivered = false
+        for ref in instances where await rung.deliver(ref) {
+            delivered = true
+        }
+        guard delivered else { return (false, nil) }
+        let gone = try await awaitAbsence(
+            of: bundleIdentifier, running: running, timeout: timeout())
+        guard gone else { return (true, nil) }
+        return (true, QuitOutcome(
+            wasRunning: true, escalation: rung.escalation, instancesSwept: total,
+            detail: Self.successDetail(for: rung.escalation, total: total)))
+    }
+
+    private static func successDetail(for escalation: QuitEscalation, total: Int) -> String {
+        switch escalation {
+        case .appleScript:
+            return "quit via apple_script (\(total) instance(s) swept); observed gone"
+        case .terminate:
+            return "quit via terminate (\(total) instance(s) swept); observed gone"
+        case .forceTerminate:
+            return "quit via force_terminate (opt-in; \(total) instance(s) swept); observed gone"
+        }
     }
 
     /// Polls the `running` seam until no instance with the bundle id remains.

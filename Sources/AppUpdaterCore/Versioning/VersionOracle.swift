@@ -123,66 +123,13 @@ public struct VersionOracle: Sendable {
         var bestMismatch: UpdateInfo?
         for kind in orderedKinds {
             guard let group = groups[kind], !group.isEmpty else { continue }
-
-            var best: UpdateInfo?
-            var bestVersion: AppVersion?
-            var bestConfidence = Int.min
-
-            for candidate in group {
-                if candidate.isVersionMismatch == true {
-                    if bestMismatch == nil { bestMismatch = candidate }
-                    continue
-                }
-                let version = AppVersion(candidate.newestShortVersion)
-                // Unparseable claims are refused exactly like
-                // `isUpdateAvailable`: a claim we cannot rank honestly is never
-                // an update. Without this guard the lexicographic fallback
-                // ranked RAW strings — a ",build"-suffixed cask claim
-                // ("3.11.234,92c8") or a channel-in-version claim
-                // ("0.2026.10.21.08.25.stable_02") sorted GREATER than the
-                // installed short version and surfaced as a false "update"
-                // (audit F1, 2026-11-29 — manual-pin path).
-                guard version.isParseable else { continue }
-                if let installed {
-                    let order = version.compare(to: installed)
-                    if order == .less { continue }
-                    if order == .equal {
-                        // Same short version: a build-only update is eligible
-                        // only when both builds are comparable and the claim's
-                        // build is strictly greater (Rex 2496 -> 2511).
-                        guard Self.isBuildOnlyUpdate(candidate: candidate, installedBundleVersion: installedBundleVersion) else {
-                            continue
-                        }
-                    }
-                    // Same release encoded as a build-shaped short version
-                    // (Grammarly cask 1.219.1.1 vs installed short 1.219.1,
-                    // build 1.219.1.1): never surface as an update.
-                    if let installedBundleVersion,
-                       candidate.newestShortVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-                        == installedBundleVersion.trimmingCharacters(in: .whitespacesAndNewlines) {
-                        continue
-                    }
-                }
-                guard let current = best else {
-                    best = candidate
-                    bestVersion = version
-                    bestConfidence = Self.confidenceRank(candidate.confidence)
-                    continue
-                }
-                let order = version.compare(to: current.version(for: bestVersion))
-                if order == .greater {
-                    best = candidate
-                    bestVersion = version
-                    bestConfidence = Self.confidenceRank(candidate.confidence)
-                } else if order == .equal,
-                          Self.confidenceRank(candidate.confidence) > bestConfidence {
-                    best = candidate
-                    bestConfidence = Self.confidenceRank(candidate.confidence)
-                }
-                // order == .less, or equal with lower/equal confidence → keep
-                // current (stable: first candidate wins duplicates).
+            if let best = Self.bestCandidate(
+                in: group,
+                installed: installed,
+                installedBundleVersion: installedBundleVersion,
+                bestMismatch: &bestMismatch) {
+                return best
             }
-            if let best { return best }
             // No eligible update in this group (stale/equal/unparseable):
             // continue to the next weaker group. Precedence still decides
             // when multiple groups have genuine updates.
@@ -191,6 +138,96 @@ public struct VersionOracle: Sendable {
         // surface only when no source has a genuine strictly-newer update,
         // and the UI labels them with the Version Mismatch notice.
         return bestMismatch
+    }
+
+    /// Best eligible candidate within one source group (greatest version,
+    /// confidence breaks ties, input order breaks remaining ties). Records the
+    /// first version-mismatch claim seen for the caller's fallback.
+    private static func bestCandidate(
+        in group: [UpdateInfo],
+        installed: AppVersion?,
+        installedBundleVersion: String?,
+        bestMismatch: inout UpdateInfo?
+    ) -> UpdateInfo? {
+        var best: UpdateInfo?
+        var bestVersion: AppVersion?
+        var bestConfidence = Int.min
+
+        for candidate in group {
+            if candidate.isVersionMismatch == true {
+                if bestMismatch == nil { bestMismatch = candidate }
+                continue
+            }
+            let version = AppVersion(candidate.newestShortVersion)
+            // Unparseable claims are refused exactly like
+            // `isUpdateAvailable`: a claim we cannot rank honestly is never
+            // an update. Without this guard the lexicographic fallback
+            // ranked RAW strings — a ",build"-suffixed cask claim
+            // ("3.11.234,92c8") or a channel-in-version claim
+            // ("0.2026.10.21.08.25.stable_02") sorted GREATER than the
+            // installed short version and surfaced as a false "update"
+            // (audit F1, 2026-11-29 — manual-pin path).
+            guard version.isParseable,
+                  isEligible(
+                    candidate: candidate, version: version,
+                    installed: installed, installedBundleVersion: installedBundleVersion)
+            else { continue }
+            let confidence = confidenceRank(candidate.confidence)
+            guard ranksHigher(
+                version: version, confidence: candidate.confidence,
+                than: bestVersion, bestConfidence: bestConfidence)
+            else { continue }
+            best = candidate
+            bestVersion = version
+            bestConfidence = confidence
+        }
+        return best
+    }
+
+    /// Whether a parseable claim version is eligible over the installed
+    /// version: strictly greater, or equal with a strictly-greater build-only
+    /// update; a claim equal to the installed bundle version is never eligible.
+    private static func isEligible(
+        candidate: UpdateInfo,
+        version: AppVersion,
+        installed: AppVersion?,
+        installedBundleVersion: String?
+    ) -> Bool {
+        guard let installed else { return true }
+        let order = version.compare(to: installed)
+        if order == .less { return false }
+        if order == .equal {
+            // Same short version: a build-only update is eligible only when
+            // both builds are comparable and the claim's build is strictly
+            // greater (Rex 2496 -> 2511).
+            guard isBuildOnlyUpdate(candidate: candidate, installedBundleVersion: installedBundleVersion) else {
+                return false
+            }
+        }
+        // Same release encoded as a build-shaped short version (Grammarly
+        // cask 1.219.1.1 vs installed short 1.219.1, build 1.219.1.1): never
+        // surface as an update.
+        if let installedBundleVersion,
+           candidate.newestShortVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+            == installedBundleVersion.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return false
+        }
+        return true
+    }
+
+    /// Whether a candidate outranks the current best: greater version wins;
+    /// equal version is tie-broken by confidence; lower/equal confidence keeps
+    /// the current best (stable: first candidate wins duplicates).
+    private static func ranksHigher(
+        version: AppVersion,
+        confidence: UpdateConfidence,
+        than bestVersion: AppVersion?,
+        bestConfidence: Int
+    ) -> Bool {
+        guard let bestVersion else { return true }
+        let order = version.compare(to: bestVersion)
+        if order == .greater { return true }
+        return order == .equal && confidenceRank(confidence) > bestConfidence
     }
 
     /// Brave's Info.plist short version carries the Chromium major prefix

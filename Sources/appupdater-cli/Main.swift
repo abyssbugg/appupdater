@@ -339,15 +339,10 @@ struct CliMain {
         let applyRequested = parsed.applyRequested
         let relaunchRequested = parsed.relaunchRequested
         let adoptRequested = parsed.adoptRequested
-        let forceRequested = parsed.forceRequested
         let forceQuitRunningApps = parsed.forceQuitRunningApps
         let securityPath = parsed.securityPath
         let packPath = parsed.packPath
         let keyBase64 = parsed.keyBase64
-        let backupPath = parsed.backupPath
-        let restoreDestination = parsed.restoreDestination
-        let overwriteRequested = parsed.overwriteRequested
-        let allowRunningRequested = parsed.allowRunningRequested
 
         let appSupport = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/AppUpdater", isDirectory: true)
@@ -401,10 +396,7 @@ struct CliMain {
                 return
             }
             if mode == "restore" {
-                try await runRestore(
-                    backupPath: backupPath, destination: restoreDestination,
-                    overwrite: overwriteRequested, allowRunning: allowRunningRequested,
-                    appSupport: appSupport, outFile: outFile)
+                try await runRestore(arguments: parsed, appSupport: appSupport)
                 return
             }
 
@@ -439,8 +431,7 @@ struct CliMain {
             // branch returns BEFORE the source roster is built below.
             if mode == "install", adoptRequested {
                 try await runAdopt(
-                    apps: apps, appSupport: appSupport, session: cliSession,
-                    apply: applyRequested, force: forceRequested, outFile: outFile)
+                    apps: apps, appSupport: appSupport, session: cliSession, arguments: parsed)
                 return
             }
 
@@ -670,8 +661,7 @@ struct CliMain {
     /// owner-run command on stderr (stdout stays pure JSON). brew is NEVER
     /// executed here; the command is a string for the owner's hand.
     private static func runAdopt(
-        apps: [InstalledApp], appSupport: URL, session: URLSession,
-        apply: Bool, force: Bool, outFile: String?
+        apps: [InstalledApp], appSupport: URL, session: URLSession, arguments: CliArguments
     ) async throws {
         let caskIndex = CaskIndexStore(directory: appSupport, session: session)
         let revalidated = await caskIndex.ensureLoaded()
@@ -688,7 +678,7 @@ struct CliMain {
             exit(3)
         }
 
-        if apply {
+        if arguments.applyRequested {
             // Same one-target consent discipline as the artifact apply path.
             guard apps.count == 1 else {
                 let matched = apps.map { $0.name }.joined(separator: ", ")
@@ -704,10 +694,10 @@ struct CliMain {
         let resolver = MASAdoptCaskResolver.store(caskIndex)
         var decisions: [MASAdoptDecision] = []
         for app in apps {
-            decisions.append(await gate.decide(app: app, resolver: resolver, force: force))
+            decisions.append(await gate.decide(app: app, resolver: resolver, force: arguments.forceRequested))
         }
 
-        if apply {
+        if arguments.applyRequested {
             guard decisions.count == 1, let decision = decisions.first else {
                 errLine("error: adopt decision missing for the single target\n")
                 exit(1)
@@ -721,7 +711,7 @@ struct CliMain {
             }
             try emit(
                 InstallAdoptReport(mode: "install-adopt", count: decisions.count, apps: decisions, applied: true),
-                outFile)
+                arguments.outFile)
             if let command = decision.stagedCommand {
                 errLine(
                     "\nadopt command staged — AppUpdater never runs brew. Run this yourself:\n"
@@ -737,7 +727,7 @@ struct CliMain {
         // decision values in the report (refusalCode/refusalReason), not exits.
         try emit(
             InstallAdoptReport(mode: "install-adopt", count: decisions.count, apps: decisions, applied: false),
-            outFile)
+            arguments.outFile)
     }
 
     /// `restore --backup ZIP [--to DIR] [--overwrite] [--allow-running]`:
@@ -745,18 +735,17 @@ struct CliMain {
     /// recorded original path (sidecar) is used; a backup with no recorded
     /// path requires --to. Refusals (running app, occupied destination,
     /// invalid archive) exit 3 with the reason; nothing is half-restored.
-    private static func runRestore(
-        backupPath: String?, destination: String?, overwrite: Bool, allowRunning: Bool,
-        appSupport: URL, outFile: String?
-    ) async throws {
-        guard let backupPath, !backupPath.isEmpty else {
+    private static func runRestore(arguments: CliArguments, appSupport: URL) async throws {
+        guard let backupPath = arguments.backupPath, !backupPath.isEmpty else {
             printUsage("restore requires --backup ZIP")
         }
         let zipURL = URL(fileURLWithPath: backupPath)
         let manager = BackupManager()
+        let overwrite = arguments.overwriteRequested
+        let allowRunning = arguments.allowRunningRequested
         do {
             let receipt: RestoreReceipt
-            if let destination, !destination.isEmpty {
+            if let destination = arguments.restoreDestination, !destination.isEmpty {
                 let destinationRoot = URL(fileURLWithPath: destination, isDirectory: true)
                 receipt = try await manager.restore(
                     zipURL: zipURL,
@@ -785,7 +774,7 @@ struct CliMain {
                 receipt = try await manager.restore(
                     record: record, allowRunning: allowRunning, allowOverwrite: overwrite)
             }
-            try emit(RestoreReport(mode: "restore", receipt: receipt), outFile)
+            try emit(RestoreReport(mode: "restore", receipt: receipt), arguments.outFile)
         } catch let error as RestoreError {
             errLine("restore refused: \(error)\n")
             exit(3)
