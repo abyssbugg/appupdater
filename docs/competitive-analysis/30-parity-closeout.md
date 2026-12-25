@@ -213,6 +213,14 @@ The owner noticed the Apps list showed `Open...` on every current app, while Upd
 
 Live-verified on the rebuilt app: ego lite, Hopper Disassembler, and magpie show `Update`; Urban VPN (App Store update) shows `Open...`; 1Password, AdGuard, Alcove, Antigravity, and BlueMail (current) show no button (`/tmp/openfix-apps.png`).
 
+Also optimized `AppVersion` component parsing and digit comparison to remove per-comparison allocations (`Component.digitOrder` now compares already-canonical digit strings; `component(from:)` no longer builds an intermediate `rest` array). The benchmark harness dropped from ~3.1–6.1s under load to ~1.95s for all five benchmarks, keeping the 3000ms comparator threshold green.
+
+Verification from this pass:
+
+- `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-openfix3.log`).
+- `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-openfix2.log`).
+- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-openfix2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+
 ## Honest readiness
 
 | Area | Readiness |

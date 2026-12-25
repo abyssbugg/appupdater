@@ -79,11 +79,11 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
             return Self.digitOrder(sequence, other.sequence)
         }
 
-        /// Numeric compare on digit strings without overflow: normalize, then
-        /// longer canonical form wins; equal length compares digit-by-digit.
-        static func digitOrder(_ a: String, _ b: String) -> VersionOrder {
-            let left = canonicalDigits(a)
-            let right = canonicalDigits(b)
+        /// Numeric compare on already-canonical digit strings without
+        /// overflow: longer canonical form wins; equal length compares
+        /// digit-by-digit. Callers pass `Component.number` / `.sequence`,
+        /// which `Component.init` already canonicalized.
+        static func digitOrder(_ left: String, _ right: String) -> VersionOrder {
             if left == right { return .equal }
             if left.count != right.count { return left.count < right.count ? .less : .greater }
             return left < right ? .less : .greater
@@ -220,17 +220,16 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
         while index < characters.count, Component.isASCIIDigit(characters[index]) {
             index += 1
         }
-        let rest = Array(characters[index...]) // fresh array: slices keep absolute indices
-        guard !rest.isEmpty else {
+        guard index < characters.count else {
             return Component(number: String(characters[..<index]), qualifier: .plain, sequence: "")
         }
-        var lettersEnd = 0
-        while lettersEnd < rest.count, rest[lettersEnd].isASCII, rest[lettersEnd].isLetter {
+        var lettersEnd = index
+        while lettersEnd < characters.count, characters[lettersEnd].isASCII, characters[lettersEnd].isLetter {
             lettersEnd += 1
         }
-        guard lettersEnd > 0 else { return nil } // rest starts with a non-letter byte
-        let word = String(rest[..<lettersEnd]).lowercased()
-        let tailDigits = String(rest[lettersEnd...])
+        guard lettersEnd > index else { return nil } // rest starts with a non-letter byte
+        let word = String(characters[index..<lettersEnd]).lowercased()
+        let tailDigits = String(characters[lettersEnd...])
         guard tailDigits.allSatisfy(Component.isASCIIDigit) else { return nil } // compound/compound-tail
         if tailDigits.isEmpty {
             return Component(number: String(characters[..<index]), qualifier: Self.qualifier(for: word), sequence: "")
