@@ -19,7 +19,7 @@
     "**/build/**",
     "**/.build/**",
     "**/.worktrees/**",
-    "**/docs/evidence/**",
-    "**/Package.resolved"
+    "**/.swiftpm/**",
+    "**/DerivedData/**"
   ]
 }

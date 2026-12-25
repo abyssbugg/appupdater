@@ -241,12 +241,22 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   routes). Automatic PR reviews are live; CLI path unchanged.
 
 **Codacy** (cloud static analysis):
-- `codacy.yml` committed (exclusions aligned with .gitignore; swiftlint engine
-  enabled, inheriting `.swiftlint.yml` — no second divergent rule set).
+- `.codacy.yml` committed (2026-12-25 calibration; renamed from `codacy.yml`,
+  which Codacy Cloud did not detect — only `.codacy.yml`/`.codacy.yaml` are
+  read). Excludes build output only; Tests, `Package.resolved` and docs stay in
+  scope so Trivy/Opengrep security scanning is never hidden. SwiftLint inherits
+  `.swiftlint.yml` in configuration-file mode — no second divergent rule set.
 - **Owner web step:** install the Codacy GitHub App on the repo at codacy.com.
 - **2026-10-27 update — DONE:** "Codacy Production" installation 106886062 confirmed in
   GitHub settings; the dashboard at app.codacy.com/gh/abyssbugg/appupdater/dashboard is
   live with the repo's analysis.
+- **2026-12-25 calibration:** PR #4's `ACTION_REQUIRED` is gate-policy noise
+  (94 new issues: 10 high / 25 medium / 59 minor, zero critical/security; gate
+  alert "94 issues (≤ 0 issues of at least minor severity)"). The quality gate
+  thresholds live in the Codacy UI (Settings → Gates) and cannot be changed
+  from `.codacy.yml`; the owner must relax the gate or accept the noise. Full
+  breakdown, intentional test-fixture style, genuine maintainability items, and
+  in-repo vs UI responsibilities: `docs/CODACY-POLICY.md`.
 
 **Verity** (AI quality gate on agent-written changes):
 - Fully initialized (owner answered the init questions: gate on agent stop,
@@ -260,6 +270,9 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   vulns) because the installed adapters have NO Swift linter; Swift lint
   correctness remains swiftlint's job (CI + local gate), and the AI review
   layer covers Swift semantics. This division is deliberate, not a gap.
+  2026-12-25: excludes narrowed to build output only so Trivy scans
+  `Package.resolved` and docs; this local config has no effect on Codacy Cloud
+  (see `docs/CODACY-POLICY.md`).
 - `VERITY.md` at repo root.
 - **2026-10-27 update — CLOUD CONNECTION COMPLETE (the FORBIDDEN gap is closed):**
   the "Verity auth" GitHub App (installation 175623405, by Codacy) was confirmed in the
