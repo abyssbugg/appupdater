@@ -57,6 +57,7 @@ public struct MASSource: UpdateSource {
             minimumSystemVersion: hit.minimumOsVersion,
             releaseDate: hit.parsedCurrentVersionReleaseDate,
             releaseNotes: hit.releaseNotes,
+            appStoreID: hit.trackId.map { Int($0) },
             confidence: .high, // first-party Apple data — the highest-trust tier this source has
             sourceDetail: detail
         )

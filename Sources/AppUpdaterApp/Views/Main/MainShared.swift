@@ -9,8 +9,22 @@ struct AppIconView: View {
     let path: String
     var size: CGFloat = 36
 
+    @MainActor private static let iconCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    @MainActor private static func cachedIcon(for path: String) -> NSImage {
+        let key = path as NSString
+        if let cached = iconCache.object(forKey: key) { return cached }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        iconCache.setObject(image, forKey: key)
+        return image
+    }
+
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+        Image(nsImage: Self.cachedIcon(for: path))
             .resizable()
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
@@ -23,11 +37,13 @@ struct AppIconView: View {
 enum SourceStyle {
     static func label(for kind: SourceKind) -> String {
         switch kind {
+        case .vendor: return "Vendor API"
         case .cask: return "Homebrew Catalog"
         case .sparkle: return "Sparkle"
         case .mas: return "App Store"
         case .github: return "GitHub"
-        case .unknown: return "Other"
+        case .community: return "Community"
+        case .unknown: return "Electron"
         }
     }
 
@@ -35,6 +51,8 @@ enum SourceStyle {
     /// engine provenance notes never render (UI parity sprint rule).
     static func discoverySentence(for kind: SourceKind) -> String {
         switch kind {
+        case .vendor:
+            return "The newest version was found in the vendor's public release feed."
         case .cask:
             return "The newest version was found in the public Homebrew cask index."
         case .sparkle:
@@ -43,18 +61,32 @@ enum SourceStyle {
             return "The newest version was found through the Mac App Store lookup."
         case .github:
             return "The newest version was found in the project's GitHub Releases."
+        case .community:
+            return "The newest version was reported by the optional community version feed."
         case .unknown:
-            return "The newest version came from a least-trusted source; it is shown for information only."
+            return "The newest version came from the app's Electron update metadata; it is shown for information only."
         }
     }
 
     /// Order used by the Source filter menu.
-    static let menuOrder: [SourceKind] = [.mas, .cask, .sparkle, .github, .unknown]
+    static let menuOrder: [SourceKind] = [.mas, .cask, .vendor, .sparkle, .github, .community, .unknown]
 }
 
 /// Version strings the Updatest way: "short (build)" when a distinct build exists.
 enum VersionText {
     static func installed(_ app: InstalledApp) -> String {
+        let short = app.shortVersion ?? "?"
+        if short.contains("-") { return short }
+        if let build = app.bundleVersion, !build.isEmpty, build != short {
+            return "\(short) (\(build))"
+        }
+        return short
+    }
+
+    /// Detail-pane spelling: always includes the build when it differs from
+    /// the short version, even for hyphenated versions (Updatest shows
+    /// "6.7.0-demo (42.6320128)" in the Installed card).
+    static func installedDetailed(_ app: InstalledApp) -> String {
         let short = app.shortVersion ?? "?"
         if let build = app.bundleVersion, !build.isEmpty, build != short {
             return "\(short) (\(build))"
@@ -63,7 +95,8 @@ enum VersionText {
     }
 
     static func newest(_ info: UpdateInfo) -> String {
-        if let build = info.newestBuild, !build.isEmpty, build != info.newestShortVersion {
+        if let build = info.newestBuild ?? info.newestBundleVersion,
+           !build.isEmpty, build != info.newestShortVersion {
             return "\(info.newestShortVersion) (\(build))"
         }
         return info.newestShortVersion
@@ -73,12 +106,27 @@ enum VersionText {
 /// "9 mins ago" / "in 7 hours" — the Updatest footer phrasing.
 enum RelativeText {
     static func string(for date: Date, relativeTo now: Date = Date()) -> String {
-        if abs(date.timeIntervalSince(now)) < 60 {
-            return date <= now ? "just now" : "in under a minute"
+        let delta = date.timeIntervalSince(now)
+        let seconds = Int(abs(delta))
+        if seconds < 60 {
+            return delta <= 0 ? "just now" : "in under a minute"
         }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now)
+        func unit(_ value: Int, _ singular: String, _ plural: String) -> String {
+            value == 1 ? singular : plural
+        }
+        if seconds < 3600 {
+            let minutes = max(1, seconds / 60)
+            let text = String(minutes) + " " + unit(minutes, "min", "mins")
+            return delta <= 0 ? text + " ago" : "in " + text
+        }
+        if seconds < 86400 {
+            let hours = seconds / 3600
+            let text = String(hours) + " " + unit(hours, "hour", "hours")
+            return delta <= 0 ? text + " ago" : "in " + text
+        }
+        let days = seconds / 86400
+        let text = String(days) + " " + unit(days, "day", "days")
+        return delta <= 0 ? text + " ago" : "in " + text
     }
 }
 
@@ -108,11 +156,90 @@ extension AppRow {
         return sources.isEmpty ? nil : sources.map(SourceStyle.label(for:)).joined(separator: ", ")
     }
 
+    /// Every source Updatest would count for this app: installed Homebrew cask,
+    /// Electron metadata, Sparkle feed/framework, and any candidate sources.
+    /// The first label is the primary source shown in the Source column.
+    func sourceLabels(homebrewInstalled: Bool) -> [String] {
+        var labels: [String] = []
+        var handled = Set<SourceKind>()
+        func add(_ label: String) {
+            if !labels.contains(label) { labels.append(label) }
+        }
+        if homebrewInstalled {
+            add("Homebrew")
+            handled.insert(.cask)
+        } else if let resolved = check?.resolved {
+            add(SourceStyle.label(for: resolved.source))
+            handled.insert(resolved.source)
+        }
+        if !app.isMacAppStore && isElectron && !homebrewInstalled {
+            add("Electron")
+            handled.insert(.unknown)
+        }
+        let sparkleCandidate = check?.candidates.first { $0.source == .sparkle }
+        let sparkleNewer: Bool = {
+            guard let candidate = sparkleCandidate, let installed = app.shortVersion else { return false }
+            return VersionOracle().compare(candidate.newestShortVersion, installed) == .greater
+        }()
+        let hasSparkleFramework = FrameworkProbe.hasFramework("Sparkle.framework", inAppPath: app.path)
+        if !app.isMacAppStore,
+           app.sparkleFeedURL != nil || hasSparkleFramework || sparkleCandidate != nil {
+            let resolvedIsCask = check?.resolved?.source == .cask
+            if !(resolvedIsCask && !sparkleNewer) {
+                add("Sparkle")
+            }
+        }
+        handled.insert(.sparkle)
+        if app.isMacAppStore {
+            add("App Store")
+            handled.insert(.mas)
+        }
+        for candidate in check?.candidates ?? [] where !handled.contains(candidate.source) {
+            add(SourceStyle.label(for: candidate.source))
+        }
+        return labels
+    }
+
+    /// "Homebrew, +2 more" — Updatest's Source column caption.
+    func sourceSummary(homebrewInstalled: Bool) -> String {
+        let labels = sourceLabels(homebrewInstalled: homebrewInstalled)
+        guard let first = labels.first else { return "No Local Source" }
+        if labels.count == 1 { return first }
+        return first + ", +" + String(labels.count - 1) + " more"
+    }
+
     /// A rules-muted update: the source claims newer, a rule hides it.
     var isMutedUpdate: Bool { check?.verdict == "update" && !updateAvailable }
 
+    /// Planner-derived installability for the resolved claim (nil when there
+    /// is no update to install). The UI uses this to disable/annotate Update…
+    /// with the exact refusal reason instead of offering a dead button.
+    var installability: InstallPlanner.Installability? {
+        guard updateAvailable, let update = check?.resolved else { return nil }
+        return InstallPlanner.installability(app: app, update: update)
+    }
+
     /// The row can run the in-app verified update chain.
-    var canUpdateInApp: Bool { updateAvailable && !app.isMacAppStore }
+    var canUpdateInApp: Bool {
+        guard updateAvailable, !app.isMacAppStore else { return false }
+        return installability == .installable
+    }
+
+    /// Why Update… is unavailable for an otherwise-updatable row.
+    var installabilityReason: String? {
+        guard updateAvailable, !app.isMacAppStore else { return nil }
+        if case .refused(let reason) = installability { return reason }
+        return nil
+    }
+
+    /// Installed demo/trial build with a newer release: label as a paid upgrade.
+    var isPaidUpgrade: Bool {
+        updateAvailable && UpgradePolicy.isPaidUpgradeCandidate(installedVersion: app.shortVersion)
+    }
+
+    var updateActionLabel: String {
+        UpgradePolicy.actionLabel(installedVersion: app.shortVersion)
+    }
 }
 
 /// Updatest's soft gray capsule buttons (Update…, Open App, Adopt…).

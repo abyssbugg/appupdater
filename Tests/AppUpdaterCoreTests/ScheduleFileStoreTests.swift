@@ -34,6 +34,7 @@ struct ScheduleFileStoreTests {
         let loaded = try await store.load()
         #expect(loaded.policy.intervalMinutes == SchedulePolicy().intervalMinutes)
         #expect(loaded.policy.skipOnBattery == true)
+        #expect(loaded.policy.pauseChecksOnBattery == false)
         #expect(loaded.policy.onWakeCatchUp == true)
         #expect(loaded.state.lastFireAt == nil)
         #expect(loaded.state.lastFireAppsChecked == nil)

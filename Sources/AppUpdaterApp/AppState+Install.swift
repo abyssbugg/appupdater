@@ -14,6 +14,7 @@
 // (installs are heavy; one at a time).
 
 import Foundation
+import AppKit
 import AppUpdaterCore
 
 extension AppState {
@@ -57,10 +58,147 @@ extension AppState {
         // NOTE: run() does NOT throw — it records aborts in outcome.abortedStep
         // (same as the CLI; the pre-existing Decision14 call carries a spurious
         // `try` that warns). Guard/planner failures above DO throw.
-        let outcome = await InstallCoordinator().run(
+        let outcome = await InstallCoordinator(
+            session: proxySession.session,
+            allowForceQuit: forceQuitRunningApps
+        ).run(
             plan, stagingRoot: stagingRoot, backupsRoot: backupsRoot,
-            relaunchRequested: false)
+            relaunchRequested: relaunchAfterInstall)
         recordVerifiedInstall(outcome)
         return outcome
     }
+
+    // MARK: - Update queue (Updatest parity)
+
+    /// The clicked-install entry point. Runs immediately when the queue is
+    /// idle; otherwise enqueues so the update starts once the updates ahead
+    /// of it finish.
+    func requestInstall(bundleID: String) async {
+        if let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }),
+           isSparkleManagedUpdate(row), !row.canUpdateInApp {
+            if installInFlightBundleID == nil && updateQueueTask == nil {
+                await triggerSparkleUpdate(for: row)
+            } else {
+                enqueueInstall(bundleID: bundleID)
+            }
+            return
+        }
+        if installInFlightBundleID == nil && updateQueueTask == nil {
+            await runInstallNow(bundleID: bundleID)
+        } else {
+            enqueueInstall(bundleID: bundleID)
+        }
+    }
+
+    func enqueueInstall(bundleID: String) {
+        guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else { return }
+        updateQueue.enqueue(UpdateQueueItem(
+            id: "app|" + bundleID,
+            kind: .app,
+            targetID: bundleID,
+            name: row.app.name))
+        startUpdateQueueIfNeeded()
+    }
+
+    func enqueueHomebrewUpdate(row: AppRow) {
+        let id = "brew|" + row.app.bundleIdentifier
+        updateQueue.enqueue(UpdateQueueItem(
+            id: id,
+            kind: .homebrew,
+            targetID: row.app.bundleIdentifier,
+            name: row.app.name))
+        startUpdateQueueIfNeeded()
+    }
+
+    func enqueueHomebrewPackageUpdate(_ package: HomebrewPackage) {
+        let id = "brew|" + package.id
+        updateQueue.enqueue(UpdateQueueItem(
+            id: id,
+            kind: .homebrew,
+            targetID: package.id,
+            name: package.name))
+        startUpdateQueueIfNeeded()
+    }
+
+    func clearFinishedUpdateQueue() {
+        updateQueue.clearFinished()
+    }
+
+    func isQueuedOrRunning(bundleID: String) -> Bool {
+        updateQueue.items.contains { $0.kind == .app && $0.targetID == bundleID && !$0.isFinished }
+    }
+
+    func isPackageQueuedOrRunning(_ package: HomebrewPackage) -> Bool {
+        updateQueue.items.contains { $0.kind == .homebrew && $0.targetID == package.id && !$0.isFinished }
+    }
+
+    private func startUpdateQueueIfNeeded() {
+        guard updateQueueTask == nil else { return }
+        updateQueueTask = Task { [weak self] in
+            await self?.processUpdateQueue()
+        }
+    }
+
+    private func processUpdateQueue() async {
+        updateQueueRunning = true
+        defer {
+            updateQueueRunning = false
+            updateQueueTask = nil
+        }
+        while let item = updateQueue.nextQueued {
+            updateQueue.markRunning(id: item.id)
+            switch item.kind {
+            case .app:
+                guard let row = list.rows.first(where: { $0.app.bundleIdentifier == item.targetID }) else {
+                    updateQueue.finish(id: item.id, state: .failed, message: "App is no longer installed")
+                    continue
+                }
+                if isSparkleManagedUpdate(row), !row.canUpdateInApp {
+                    let triggered = await triggerSparkleUpdate(for: row)
+                    updateQueue.finish(
+                        id: item.id,
+                        state: triggered ? .completed : .failed,
+                        message: triggered ? "Sparkle update triggered" : (actionError ?? "Failed to trigger Sparkle update"))
+                    continue
+                }
+                await runInstallNow(bundleID: item.targetID)
+                if let outcome = lastInstallOutcome, lastInstallOutcomeBundleID == item.targetID {
+                    if let aborted = outcome.abortedStep {
+                        updateQueue.finish(id: item.id, state: .failed, message: "Stopped at " + aborted.rawValue)
+                    } else if outcome.stagedCommand != nil {
+                        updateQueue.finish(id: item.id, state: .staged, message: "Command staged and copied")
+                    } else {
+                        updateQueue.finish(id: item.id, state: .completed, message: "Updated")
+                    }
+                } else if let error = lastInstallError, lastInstallErrorBundleID == item.targetID {
+                    updateQueue.finish(id: item.id, state: .failed, message: error)
+                } else {
+                    updateQueue.finish(id: item.id, state: .completed, message: "Done")
+                }
+            case .homebrew:
+                while homebrewActionInFlight != nil {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                homebrewError = nil
+                lastInstallCommand = nil
+                lastInstallPackageID = nil
+                if let row = list.rows.first(where: { $0.app.bundleIdentifier == item.targetID }) {
+                    await updateViaHomebrew(row: row)
+                } else if let package = homebrewSnapshot?.all.first(where: { $0.id == item.targetID }) {
+                    await runHomebrewAction(.update, package: package)
+                } else {
+                    updateQueue.finish(id: item.id, state: .failed, message: "Package is no longer installed")
+                    continue
+                }
+                if let error = homebrewError, !error.isEmpty {
+                    updateQueue.finish(id: item.id, state: .failed, message: error)
+                } else if let command = lastInstallCommand, command.hasPrefix("brew ") {
+                    updateQueue.finish(id: item.id, state: .staged, message: "Command staged and copied")
+                } else {
+                    updateQueue.finish(id: item.id, state: .completed, message: lastActionMessage ?? "Updated")
+                }
+            }
+        }
+    }
+
 }

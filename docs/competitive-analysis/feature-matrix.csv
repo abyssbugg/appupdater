@@ -1,0 +1,103 @@
+Feature,Category,AppUpdater,Updatest,MacUpdater,Gap/Priority,Evidence
+App discovery,Scan /Applications,Yes,Yes,Yes,Parity,"E-012,E-022,E-023"
+App discovery,Scan ~/Applications,No (not default),Yes,Yes,P1 gap,"E-013,E-022,E-023"
+App discovery,Custom scan locations,Yes,Unknown,Unknown,Advantage,E-019
+App discovery,Recursive app discovery,No (non-recursive),Inferred,Inferred,P2 gap,"E-019,E-022"
+App discovery,Exclude system apps (Safari),"No (includes, unknown)",Yes,Yes,P2 gap,E-013
+App discovery,"Non-app software (Homebrew formulae, system updates)",Partial (Brew pins/index core; not in inventory),"Yes (205 formulae, system updates)",Yes (non-app list),P2 gap,"E-019,E-022,E-023"
+App discovery,Mac App Store receipt detection,No (wrong path),Yes,Yes,P0 bug,E-018
+App discovery,Duplicate bundle-ID handling,No (keyed by bundle ID),Unknown,Unknown,P1 bug,E-019
+App discovery,Signature/team-ID capture,No (nil),Unknown,Unknown,P1 gap,E-019
+App discovery,FSEvents inventory refresh,Yes (inventory only),Unknown,Unknown,Advantage,E-019
+Update sources,Mac App Store / iTunes lookup,Implemented but never runs,Yes (appStore),Yes,P0 bug,"E-018,E-022"
+Update sources,Homebrew Cask index,"Yes (cached, aliases)",Yes (homebrew/homebrewCatalog),Yes (DB),Parity,"E-019,E-022"
+Update sources,Homebrew formula API,"Partial (BrewFormulaIndexStore, pins)",Yes (api),Yes (non-app),P2 gap,"E-019,E-022"
+Update sources,Sparkle appcast,Yes (but current→nil),Yes,Yes,P0 bug,"E-013,E-019"
+Update sources,Sparkle channel selection (SUDefaultChannel),Yes,Unknown,Unknown,Advantage,E-019
+Update sources,Sparkle feed derivation (AppCenter/DevMate/Hockey),Yes,Unknown,Unknown,Advantage,E-019
+Update sources,Sparkle feed discovery beyond Info.plist (Grammarly),No,Yes (download-mac.grammarly.com),Yes,P1 gap,"E-016,E-024"
+Update sources,GitHub Releases,Partial (only from Sparkle feed URL),Yes (bundle links),Yes (DB),P1 gap,"E-013,E-019"
+Update sources,Electron app-update.yml / latest-mac.yml,Partial (latest-mac.yml only; 404→nil),Yes (yml variants + RELEASES.json),Yes (DB),P1 gap,"E-013,E-020,E-024"
+Update sources,Electron asar scanning,Yes (AsarReader),Yes,Unknown,Parity,E-019
+Update sources,Vendor API source,No,Yes (api),Yes (DB),P2 gap,"E-013,E-022"
+Update sources,Vendor website scraping,No (out of scope v1),No,Yes (inject.js/readability.js/homepages.json),Out of scope,E-004
+Update sources,Manual source pin (owner attestation),Yes,No,No,Advantage,E-019
+Update sources,Signed rule packs,Yes,No,No,Advantage,E-019
+Update sources,Setapp / iOS-on-Mac / storefront awareness,Yes,Unknown,Unknown,Advantage,E-019
+Update sources,Source precedence + contradiction checks,Partial (Orca/Muse gaps),Unknown,Unknown,P0/P1 bug,"E-015,E-013"
+Version intelligence,Semver numeric comparison,Yes,Yes,Yes,Parity,E-019
+Version intelligence,Prerelease/channel handling,Partial (stable label only; demo policy),Partial (Hopper demo update),Yes,P1 gap,"E-013,E-017"
+Version intelligence,"Vendor version schemes (Brave, Parallels)",No (bugs),Partial,Yes,P1 bug,"E-014,E-017"
+Version intelligence,Build-number comparison,Partial (Sparkle build-only dropped),Yes,Yes,P1 bug,E-019
+Version intelligence,Current Sparkle app → current verdict,No (unknown),Yes,Yes,P0 bug,E-013
+Version intelligence,Architecture (Mach-O) awareness,Yes (CandidateFilter arch report),Unknown,Migration assistant,Partial parity,"E-019,E-010"
+Download,HTTPS-only incl. redirects,Yes,Unknown (ATS arbitrary loads),Unknown,Advantage,"E-019,E-003"
+Download,SHA-256 verification,Yes (required),Delegated (Homebrew/vendor),Unknown,Parity/Advantage,E-019
+Download,EdDSA verification,No (not implemented),Self-update only,Self-update keys bundled,P0 gap,"E-019,E-004"
+Download,Code-signature/team-ID verification,No,Unknown,Unknown,P0 gap,E-019
+Download,Proxy support,Partial (not all sources),Unknown,Unknown,P1 bug,E-019
+Download,Timeouts/cancellation,Partial (per-source; no overall),Cached,Unknown,P1 bug,E-020
+Download,Resumable downloads/artifact cache,No,Unknown,Unknown,P2 gap,E-019
+Installation,Dry-run install plan,Yes,No,No,Advantage,E-019
+Installation,Atomic swap (JMSU-style),Yes,Homebrew/vendor,Helper-based,Parity,"E-019,E-003"
+Installation,Backups + retention,Yes (default 3),No,Yes (docs),Advantage,"E-019,E-007"
+Installation,Rollback/restore UI,No,No,Unknown,P2 gap,E-019
+Installation,Quit running app flow,Yes,Unknown,Yes (docs),Parity,"E-019,E-007"
+Installation,Relaunch after install,No (relaunchRequested false),Unknown,Unknown,P1 bug,E-019
+Installation,Privileged helper (SMAppService),Partial (protocol/gate/service; no executable target),No (Homebrew/sudo),Yes (helper + LaunchDaemon),P2 gap,"E-019,E-004"
+Installation,PKG/privileged staged commands,Yes,Homebrew/sudo,Helper,Advantage,E-019
+Installation,MAS force-update / MAS→vendor replacement,Partial (MASAdopt core),Unknown,Unknown,P2 gap,E-019
+Installation,Auto-apply (global + per-app opt-in),Partial (core only; UI unwired),No,No,P1 bug,E-019
+Installation,Update All,Yes (no confirmation),Yes,No (per-row Manual Update),Partial parity,E-010
+Installation,Version read-back shortfall detection,Yes,Unknown,Unknown,Advantage,E-019
+Installation,Install receipts/ledger,Yes,Unknown,Unknown,Advantage,E-019
+Installation,Crash reporting,No,No,Yes (CrashHelper.app),P2 gap,E-004
+Scheduling,Scheduled checks,Yes,Yes,Yes,Parity,"E-019,E-005"
+Scheduling,Catch-up / battery / offline deferral,Partial (offline/active window not surfaced),Unknown,Unknown,P1 gap,E-019
+Scheduling,Active window policy,Yes (core; not surfaced),Unknown,Unknown,P1 gap,E-019
+Scheduling,Local notifications + actions,Yes,Unknown,Yes (UserNotifications linked),Parity,"E-019,E-004"
+UI/UX,Main window list + detail,Yes,Yes,Yes,Parity,E-010
+UI/UX,Menu-bar count badge,No,Yes,Unknown,P1 gap,E-009
+UI/UX,Pending-apps submenu,No,Yes,Unknown,P1 gap,E-009
+UI/UX,Per-row source attribution + inline Update,Partial,Yes,Yes (Manual Update),P1 gap,"E-009,E-010"
+UI/UX,Source-freshness footer,No,Yes,Yes (Last/Next scan),P2 gap,E-010
+UI/UX,Packages tab,No,Yes,No,P2 gap,E-010
+UI/UX,Layout modes (list/box),No,Yes,No,P2 gap,E-010
+UI/UX,Advanced filters / temporary ignores / tags,Partial (rules),Partial (Filter/Sort),"Yes (7-axis, expiry, tags)",P2 gap,E-010
+UI/UX,Release notes webview,Partial (whatsNew),Unknown,Yes,P2 gap,E-010
+UI/UX,Migration assistant,No,No,Yes,P2 gap,E-010
+UI/UX,Per-app channel override,No,Unknown,Unknown,P2 gap,E-019
+UI/UX,Paid/major-upgrade policy,No,Unknown,Yes (paid upgrades docs),P2 gap,E-007
+UI/UX,Keyboard navigation/context menus,No,Native SwiftUI,AppKit table,P2 gap,E-019
+UI/UX,Accessibility hygiene,Partial (a11y noise),Native,Native,P2 gap,E-009
+UI/UX,Localization,No,English-only resources,Bundle en/Base (site claims 9),P2 gap,E-027
+UI/UX,Security panel (signature/Gatekeeper/receipts),Yes,No,No,Advantage,"E-009,E-019"
+UI/UX,Welcome tour,Yes,Unknown,Unknown,Advantage,E-019
+UI/UX,Settings: schedule/notifications/locations/proxy/rules/brew pins/helper status,Yes (multiple sheets),Settings panes,Preferences,Advantage,E-019
+Platform,CLI parity,Yes (scan/check/install/security/brew/proxy),No (client CLI in MacUpdater),Yes (macupdater_client),Advantage,"E-019,E-026"
+Platform,Self-update,Sparkle 2.10.1,Sparkle 2.10.1,Built-in Sparkle-derived,Parity,"E-003,E-004"
+Platform,Notarization/hardened runtime,Ad-hoc (notarization abandoned),Developer ID notarized,Developer ID notarized,Distribution gap,"E-003,E-004"
+Platform,Serverless / no owner server,Yes,Partial (updatest.network appcast),"No (DB server, discontinued)",Advantage,"E-003,E-004,E-035"
+Platform,Localization of docs,English,English,English + site 9 languages,P3 gap,E-027
+Platform,Discontinued/maintenance risk,Active,Active,Discontinued 2026-01-01,Opportunity,E-035
+Updatest Network vendor/network source,Update sources,No,Yes,No,P2 gap,E-051
+System updates tab,Update sources,No,Yes (1 update),No,P2 gap,E-051
+"Need your help" manual-action update class,UI/UX,No,Yes,No,P2 gap,E-051
+Inline release notes in update list,UI/UX,Partial,Yes,Yes,Partial parity,E-051,E-010
+Updatest Network paid crowd-data source (Open... semantics),Update sources,No,Yes ($1.99/mo or $12.99/yr),No,P2 gap,E-058,E-051
+System updates tab (gdmf/swscan),Update sources,No,Yes (1 update live),No,P2 gap,E-059,E-051
+GitHub token/PAT + rate-limit handling,Update sources,Partial (ETag cache; no PAT UI),Yes (5,000/hr with token),Unknown,P2 gap,E-059
+In-app Homebrew adoption/sync,Installation,No,Yes,No,P2 gap,E-059
+Verified installs claim,Download,Partial (SHA-256; no EdDSA/signature),Yes (marketing claim; security model unobservable),Unknown,Parity/security,E-058
+Download retry/resume/progress,Download,No,Unknown,Unknown,P1 gap,E-055
+Quit escalation ladder (AppleScript -> terminate -> forceTerminate),Installation,No,Unknown,Yes (binary strings),P1 gap,E-060
+Multi-instance quit sweep,Installation,No,Unknown,Unknown,P1 gap,E-056
+Bounded check concurrency + overall deadline,Reliability,No,Unknown,Unknown,P1 gap,E-057
+Demo/trial SKU policy,Versioning,No (silent equal),Yes (offers 6.7.0),No (current),P1 gap,E-053
+Space/channel-in-version parsing,Versioning,No (unparseable),Yes,Yes,P1 gap,E-054
+Build-only update detection,Versioning,No (dropped),Yes (Rex 1.0.2 2511),Partial,P1 gap,E-051
+Numeric prerelease semver rule,Versioning,No (numeric compare),Unknown,Unknown,P2 gap,E-053
+Cask depends_on compatibility labeling,Update sources,No,Unknown,Unknown,P2 gap,E-051
+Notarized distribution,Platform,No (ad-hoc),Yes,Yes,Distribution gap,E-003,E-004
+MacUpdater auto-update options (hidden defaults),Installation,Partial (auto-apply core),No,Yes (HiddenOption*),P2 gap,E-060
+MacUpdater DB server deadline 2026-12-31,Platform,N/A,N/A,Discontinued 2026-01-01,Opportunity,E-035

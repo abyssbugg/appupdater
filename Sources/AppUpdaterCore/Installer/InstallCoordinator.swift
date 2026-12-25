@@ -82,6 +82,9 @@ public struct InstallCoordinator: Sendable {
     /// failure is caught and recorded in the note — it can never abort or
     /// downgrade a green apply, and refusals never prune.
     public let retentionKeep: Int?
+    /// T14 opt-in: when true, the quit ladder may use forceTerminate() as its
+    /// last rung. Default false (graceful AppleScript → terminate only).
+    public let allowForceQuit: Bool
     /// Test seam (internal): applied immediately after the download receipt is
     /// written, BEFORE the independent sha256 re-verification — mutations it
     /// makes to the staged bytes are exactly what the indepedent verify is
@@ -95,7 +98,8 @@ public struct InstallCoordinator: Sendable {
         session: URLSession = .shared,
         terminator: AppTerminator = AppTerminator(),
         disposeOfOldCopy: @escaping @Sendable (URL) throws -> String? = InstallCoordinator.trashDisposition,
-        retentionKeep: Int? = 3
+        retentionKeep: Int? = 3,
+        allowForceQuit: Bool = false
     ) {
         Self.validateRetentionKeep(retentionKeep)
         self.downloader = UpdateDownloader(session: session)
@@ -103,6 +107,7 @@ public struct InstallCoordinator: Sendable {
         self.terminator = terminator
         self.disposeOfOldCopy = disposeOfOldCopy
         self.retentionKeep = retentionKeep
+        self.allowForceQuit = allowForceQuit
         self.postDownloadHook = nil
     }
 
@@ -112,7 +117,8 @@ public struct InstallCoordinator: Sendable {
         terminator: AppTerminator,
         disposeOfOldCopy: @escaping @Sendable (URL) throws -> String?,
         postDownloadHook: (@Sendable (DownloadedUpdate) throws -> Void)?,
-        retentionKeep: Int? = 3
+        retentionKeep: Int? = 3,
+        allowForceQuit: Bool = false
     ) {
         Self.validateRetentionKeep(retentionKeep)
         self.downloader = downloader
@@ -120,6 +126,7 @@ public struct InstallCoordinator: Sendable {
         self.terminator = terminator
         self.disposeOfOldCopy = disposeOfOldCopy
         self.retentionKeep = retentionKeep
+        self.allowForceQuit = allowForceQuit
         self.postDownloadHook = postDownloadHook
     }
 
@@ -229,15 +236,21 @@ public struct InstallCoordinator: Sendable {
         do {
             let startedAt = Date()
             if let postDownloadHook { try postDownloadHook(downloaded) }
-            guard let expected = downloaded.expectedSha256Hex, !expected.isEmpty else {
+            if let expected = downloaded.expectedSha256Hex, !expected.isEmpty {
+                let actual = try Checksum.sha256Hex(ofFile: downloaded.stagedURL)
+                guard actual == expected else {
+                    throw InstallerError.sha256Mismatch(expected: expected, actual: actual)
+                }
+                receipt(.verifySha256, startedAt: startedAt, succeeded: true,
+                        detail: "independent re-verification over the staged bytes passed: sha256 \(actual.prefix(12))…")
+            } else if downloaded.edSignatureVerified {
+                let computed = downloaded.computedSha256Hex ?? "unknown"
+                receipt(.verifySha256, startedAt: startedAt, succeeded: true,
+                        detail: "sha256 absent; Sparkle EdDSA signature verified over the staged bytes "
+                            + "(computed sha256 \(computed.prefix(12))…)")
+            } else {
                 throw InstallerError.sha256Missing(what: plan.update.source.rawValue)
             }
-            let actual = try Checksum.sha256Hex(ofFile: downloaded.stagedURL)
-            guard actual == expected else {
-                throw InstallerError.sha256Mismatch(expected: expected, actual: actual)
-            }
-            receipt(.verifySha256, startedAt: startedAt, succeeded: true,
-                    detail: "independent re-verification over the staged bytes passed: sha256 \(actual.prefix(12))…")
         } catch {
             abort(.verifySha256, startedAt: Date(), error: error)
             return done()
@@ -256,11 +269,12 @@ public struct InstallCoordinator: Sendable {
                 receipt(.verifyArtifactMagic, startedAt: startedAt, succeeded: true,
                         detail: "pkg magic xar! re-verified over the staged bytes")
             case .dmg:
-                // No leading magic exists for UDIF; authenticity is confirmed by
-                // hdiutil attach succeeding in the deploy step (documented lane
-                // boundary, not a silently skipped check).
+                // UDIF has no leading magic; its 512-byte `koly` trailer is the
+                // trailing magic. Re-read it over the staged bytes, then deploy
+                // still confirms mount-time authenticity with hdiutil.
+                try UpdateDownloader.verifyDMGMagic(at: downloaded.stagedURL)
                 receipt(.verifyArtifactMagic, startedAt: startedAt, succeeded: true,
-                        detail: "dmg carries no leading magic (documented boundary) — authenticity confirmed at mount time by deploy")
+                        detail: "dmg UDIF koly trailer re-verified over the staged bytes")
             }
         } catch {
             abort(.verifyArtifactMagic, startedAt: Date(), error: error)
@@ -304,15 +318,15 @@ public struct InstallCoordinator: Sendable {
             return done()
         }
 
-        // MARK: .quitRunningApp — graceful quit only (lane policy)
+        // MARK: .quitRunningApp — escalation ladder (AppleScript → terminate → opt-in force)
         do {
             let startedAt = Date()
-            let wasRunning = try await terminator.quit(
-                bundleIdentifier: plan.app.bundleIdentifier, timeout: quitTimeout)
+            let outcome = try await terminator.quitWithOutcome(
+                bundleIdentifier: plan.app.bundleIdentifier,
+                timeout: quitTimeout,
+                allowForceQuit: allowForceQuit)
             receipt(.quitRunningApp, startedAt: startedAt, succeeded: true,
-                    detail: wasRunning
-                        ? "graceful quit of \(plan.app.bundleIdentifier) observed (instance gone)"
-                        : "no running instance of \(plan.app.bundleIdentifier) — nothing to quit")
+                    detail: outcome.detail)
         } catch {
             abort(.quitRunningApp, startedAt: Date(), error: error)
             return done()
@@ -376,8 +390,10 @@ public struct InstallCoordinator: Sendable {
                 dispositionDetail = "old copy RETAINED at \(result.oldAppMovedTo) "
                     + "(disposition failed: \(Self.describe(error)))"
             }
+            let signatureNote = result.signatureDetail.map { "; signature: \($0)" } ?? ""
+            let gatekeeperNote = result.gatekeeperDetail.map { "; gatekeeper: \($0)" } ?? ""
             receipt(.swapBundles, startedAt: startedAt, succeeded: true,
-                    detail: "swapped into \(plan.app.path); \(dispositionDetail)")
+                    detail: "swapped into \(plan.app.path); \(dispositionDetail)\(signatureNote)\(gatekeeperNote)")
         } catch {
             abort(.swapBundles, startedAt: Date(), error: error)
             return done()

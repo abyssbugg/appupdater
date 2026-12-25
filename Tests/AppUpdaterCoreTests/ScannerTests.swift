@@ -98,7 +98,7 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
         #expect(app.checkedAt == nil)         // result stamping is another lane's work
     }
 
-    @Test func nameFallsBackToDisplayNameThenFolderName() async throws {
+    @Test func nameUsesFinderDisplayNameThenFolderName() async throws {
         let root = try makeScanRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeBundle(in: root, name: "DisplayOnly.app", plist: [
@@ -112,7 +112,7 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
         let apps = try await ProductionAppScanner().scan(directoryURLs: [root])
         let byID = Dictionary(uniqueKeysWithValues: apps.map { ($0.bundleIdentifier, $0) })
 
-        #expect(byID["com.acme.displayonly"]?.name == "Shown Name")
+        #expect(byID["com.acme.displayonly"]?.name == "DisplayOnly")
         #expect(byID["com.acme.bare"]?.name == "Bare")
     }
 
@@ -148,6 +148,46 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
 
         #expect(byID["com.acme.store"]?.isMacAppStore == true)
         #expect(byID["com.acme.vendor"]?.isMacAppStore == false)
+    }
+
+    @Test func macAppStoreRealReceiptPathDetection() async throws {
+        let root = try makeScanRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let appURL = try writeBundle(in: root, name: "RealStore.app", plist: [
+            "CFBundleIdentifier": "com.acme.realstore",
+            "CFBundleName": "RealStore",
+        ])
+        let receiptDir = appURL.appendingPathComponent("Contents/_MASReceipt", isDirectory: true)
+        try FileManager.default.createDirectory(at: receiptDir, withIntermediateDirectories: true)
+        try Data("receipt".utf8).write(to: receiptDir.appendingPathComponent("receipt"))
+
+        let apps = try await ProductionAppScanner().scan(directoryURLs: [root])
+        let app = try #require(apps.first)
+        #expect(app.isMacAppStore == true)
+    }
+
+    @Test func capturesSignatureIdentityAndSparklePublicKey() async throws {
+        let root = try makeScanRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeBundle(in: root, name: "Signed.app", plist: [
+            "CFBundleIdentifier": "com.acme.signed",
+            "CFBundleName": "Signed",
+            "SUPublicEDKey": "cHVibGljLWtleS1iYXNlNjQ=",
+        ])
+        let probe = CodeSignatureProbe { _ in
+            CodeSignatureInfo(
+                teamID: "TEAM123",
+                identifier: "com.acme.signed",
+                designatedRequirement: "identifier \"com.acme.signed\" and anchor apple generic",
+                isValid: true,
+                isAdHoc: false,
+                isUnsigned: false)
+        }
+        let apps = try await ProductionAppScanner(signatureProbe: probe).scan(directoryURLs: [root])
+        let app = try #require(apps.first)
+        #expect(app.signatureTeamID == "TEAM123")
+        #expect(app.signatureRequirement == "identifier \"com.acme.signed\" and anchor apple generic")
+        #expect(app.sparklePublicEDKey == "cHVibGljLWtleS1iYXNlNjQ=")
     }
 
     @Test func ignoresNonAppEntriesAndNonDirectoryAppFiles() async throws {
@@ -197,7 +237,7 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
 
         let apps = try await ProductionAppScanner().scan(directoryURLs: [root])
         #expect(apps.count == 3)
-        #expect(apps.map(\.name) == ["Alpha", "Beta", "Zed"])
+        #expect(apps.map(\.name) == ["A", "B", "Z"])
     }
 
     @Test func nameTiesSortByPathRegardlessOfInputOrder() async throws {
@@ -212,7 +252,7 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
 
         let apps = try await ProductionAppScanner().scan(directoryURLs: [dirB, dirA])
         #expect(apps.count == 2)
-        #expect(apps.map(\.name).allSatisfy { $0 == "Same" })
+        #expect(apps.map(\.name).allSatisfy { $0 == "P" })
         let expectedPaths = [
             try enumeratedAppPath(dirA, "P.app"),
             try enumeratedAppPath(dirB, "P.app"),
@@ -242,7 +282,7 @@ private func enumeratedAppPath(_ directory: URL, _ component: String) throws -> 
         let targetPath = try enumeratedAppPath(realDir, "Rel.app")
         #expect(app.path == linkedPath)   // entry path = the link itself
         #expect(app.path != targetPath)   // NOT the resolved target
-        #expect(app.name == "RelApp")     // values from the link target
+        #expect(app.name == "Rel")        // Finder display name of the link target
         #expect(app.shortVersion == "3.1")
     }
 

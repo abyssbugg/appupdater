@@ -25,7 +25,7 @@
 //      disk decode is skipped (every write path keeps memory and disk in sync).
 //      Otherwise a present cache file is decoded from disk.
 //   2. Conditional GET https://formulae.brew.sh/api/cask.json
-//      (User-Agent "AppUpdater/0.1 (macOS)", timeouts 15s connect / 300s resource).
+//      (User-Agent "AppUpdater/0.1 (macOS)", timeouts 120s request / 300s resource).
 //      If-None-Match is sent ONLY when the store actually holds usable decoded
 //      records AND the persisted ETag string is present: a poisoned cache never
 //      claims the ETag's bytes else it could deadlock on a 304 for bytes it cannot
@@ -105,6 +105,10 @@ public actor CaskIndexStore {
     /// Number of cask records held in memory after the last successful decode.
     public var cachedRecordCount: Int { records.count }
 
+    /// When the catalog was last refreshed/revalidated (T15 freshness footer).
+    /// nil until a cache is decoded or a network cycle succeeds.
+    public private(set) var lastRefreshAt: Date?
+
     private var records: [CaskRecord] = []
     private var tokenIndex: [String: CaskRecord] = [:]
     private var inflight: Task<Bool, Never>?
@@ -140,12 +144,12 @@ public actor CaskIndexStore {
         self.init(directory: directory, session: URLSession(configuration: Self.defaultConfiguration()))
     }
 
-    /// URLSession default configuration with tightened timeouts (15s request /
-    /// 300s resource — the 19 MB index is a large resource, so the resource window
-    /// is generous where the single-cask source stays at 60s).
+    /// URLSession default configuration with tightened timeouts (120s request /
+    /// 300s resource — the 20 MB index can take >15s on a slow link; the
+    /// request window must not abort a healthy large download).
     nonisolated static func defaultConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForRequest = 120
         configuration.timeoutIntervalForResource = 300
         return configuration
     }
@@ -163,6 +167,26 @@ public actor CaskIndexStore {
         return await task.value
     }
 
+    /// Cache-first load: decodes the persisted `cask.json` into memory without
+    /// any network request. Returns true when usable records are available.
+    /// Callers can use the cached index immediately and revalidate in the
+    /// background (Updatest's cache-first behavior).
+    public func loadCachedRecords() -> Bool {
+        if !records.isEmpty { return true }
+        guard FileManager.default.fileExists(atPath: cacheFileURL.path) else { return false }
+        guard let bytes = try? Data(contentsOf: cacheFileURL) else { return false }
+        do {
+            try installDecodedRecords(from: bytes)
+            if lastRefreshAt == nil {
+                lastRefreshAt = (try? FileManager.default.attributesOfItem(
+                    atPath: cacheFileURL.path)[.modificationDate]) as? Date
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Wipes the persisted cache files and the in-memory index (best-effort file
     /// removal — a failed removal leaves the file for the next cycle to overwrite;
     /// also clears `lastError`, making the store semantically "never loaded").
@@ -170,6 +194,7 @@ public actor CaskIndexStore {
         records = []
         tokenIndex = [:]
         lastError = nil
+        lastRefreshAt = nil
         try? FileManager.default.removeItem(at: cacheFileURL)
         try? FileManager.default.removeItem(at: etagFileURL)
     }
@@ -267,7 +292,7 @@ public actor CaskIndexStore {
             CaskMatching.normalizeBundleName(app.name),
             CaskMatching.normalizeBundleName(pathBasename),
         ])
-        return record.artifactAppNames.first { installed.contains(CaskMatching.normalizeBundleName($0)) }
+        return record.matchedAppNames.first { installed.contains(CaskMatching.normalizeBundleName($0)) }
     }
 
     /// Derive-only mirror of `CaskMatching.pkgArtifactsMatchInstalledApp`'
@@ -339,6 +364,7 @@ public actor CaskIndexStore {
                 try? FileManager.default.removeItem(at: etagFileURL)
                 return failCycle("HTTP 304 without a usable cached cask.json")
             }
+            lastRefreshAt = Date()
             return true // revalidated; the decoded records stand, no refetch
         }
         guard http.statusCode == 200 else {
@@ -352,6 +378,7 @@ public actor CaskIndexStore {
             return failCycle(String(describing: error))
         }
         persistCache(bytes: payload.data, responseETag: http.value(forHTTPHeaderField: "ETag"))
+        lastRefreshAt = Date()
         return true
     }
 
@@ -372,6 +399,10 @@ public actor CaskIndexStore {
         }
         do {
             try installDecodedRecords(from: bytes)
+            if lastRefreshAt == nil {
+                lastRefreshAt = (try? FileManager.default.attributesOfItem(
+                    atPath: cacheFileURL.path)[.modificationDate]) as? Date
+            }
             return true
         } catch {
             Self.log.notice(

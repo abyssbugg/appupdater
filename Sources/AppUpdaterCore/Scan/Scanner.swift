@@ -1,5 +1,6 @@
 // Scanner.swift — production AppScanner: directory walk + Info.plist probe per .app bundle.
-// Scan lane only. Does NOT run codesign/SecStaticCode — signatureTeamID is another lane's.
+// Captures code-signature identity (team ID + designated requirement) read-only
+// through Security.framework; never modifies or launches anything.
 
 import Foundation
 
@@ -36,11 +37,18 @@ import Foundation
 ///   `SUDefaultChannel` taken verbatim when present (Sparkle channel policy; nil when absent or
 ///   empty), and `SUFeedURL` taken as-is when present. Version-like values tolerate numeric plist
 ///   values.
-/// - **isMacAppStore** is true only when `Contents/_MASReceipt/_MASReceipt` exists.
-/// - `signatureTeamID` and `checkedAt` are left nil here (codesign and result-stamping are
-///   other lanes' responsibilities).
+/// - **isMacAppStore** is true when `Contents/_MASReceipt/receipt` exists (the real Mac App
+///   Store receipt path; `_MASReceipt` is accepted as a legacy fallback).
+/// - `signatureTeamID` / `signatureRequirement` are captured read-only via
+///   Security.framework (nil for unsigned/ad-hoc bundles); `sparklePublicEDKey`
+///   captures `SUPublicEDKey` verbatim when present. `checkedAt` is left nil here
+///   (result-stamping is the engine's responsibility).
 public struct ProductionAppScanner: AppScanner {
-    public init() {}
+    private let signatureProbe: CodeSignatureProbe
+
+    public init(signatureProbe: CodeSignatureProbe = .metadata) {
+        self.signatureProbe = signatureProbe
+    }
 
     public func scan(directoryURLs: [URL]) async throws -> [InstalledApp] {
         var seenPaths = Set<String>()
@@ -79,6 +87,8 @@ public struct ProductionAppScanner: AppScanner {
         let posixPath = posixPath(of: bundleURL)
 
         let sparkleFeed = plist["SUFeedURL"] as? String   // strict String, kept as-is
+        let sparklePublicEDKey = plist["SUPublicEDKey"] as? String
+        let signature = signatureProbe.probe(appBundleURL: bundleURL)
 
         // Sparkle channel policy: taken verbatim when present; an empty string counts as unset
         // (nil), matching the documented field-mapping rule above. No trimming — the declaration
@@ -91,23 +101,33 @@ public struct ProductionAppScanner: AppScanner {
         }
 
         var isDirectory: ObjCBool = false
-        let receiptURL = bundleURL
+        let receiptDirectory = bundleURL
             .appendingPathComponent("Contents")
             .appendingPathComponent("_MASReceipt")
-            .appendingPathComponent("_MASReceipt")
+        let receiptURL = receiptDirectory.appendingPathComponent("receipt")
+        let legacyReceiptURL = receiptDirectory.appendingPathComponent("_MASReceipt")
         let hasReceipt = FileManager.default.fileExists(
             atPath: receiptURL.path(percentEncoded: false), isDirectory: &isDirectory)
+            || FileManager.default.fileExists(
+                atPath: legacyReceiptURL.path(percentEncoded: false), isDirectory: &isDirectory)
 
+        let displayName = FileManager.default.displayName(atPath: posixPath)
+        let resolvedName = displayName.isEmpty
+            ? (InfoProbe.string(for: ["CFBundleDisplayName"], in: plist)
+                ?? InfoProbe.string(for: ["CFBundleName"], in: plist)
+                ?? folderName)
+            : displayName
         return InstalledApp(
             bundleIdentifier: InfoProbe.string(for: ["CFBundleIdentifier"], in: plist)
                 ?? folderName,
-            name: InfoProbe.string(for: ["CFBundleName"], in: plist)
-                ?? InfoProbe.string(for: ["CFBundleDisplayName"], in: plist)
-                ?? folderName,
+            name: resolvedName,
             path: posixPath,
             shortVersion: InfoProbe.string(for: ["CFBundleShortVersionString"], in: plist),
             bundleVersion: InfoProbe.string(for: ["CFBundleVersion"], in: plist),
             minimumSystemVersion: InfoProbe.string(for: ["LSMinimumSystemVersion"], in: plist),
+            signatureTeamID: signature.teamID,
+            signatureRequirement: signature.designatedRequirement,
+            sparklePublicEDKey: sparklePublicEDKey,
             isMacAppStore: hasReceipt,
             sparkleFeedURL: sparkleFeed,
             suDefaultChannel: suDefaultChannel

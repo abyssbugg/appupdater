@@ -6,12 +6,21 @@
 // - We split on "." AND "-" (Sparkle only splits on ".") because cask and
 //   vendor strings use hyphens; hyphen-delimited qualifier tails are separate
 //   zero-numbered components ("1.2.3-beta1" → [1, 2, 3, 0·beta·1]).
-// - Keyword ranks (alpha=1/beta=2/rc=3) are a deliberate MacUpdater-style
-//   extension; Sparkle's raw char comparator would order suffixes
-//   alphabetically instead ("alpha" < "rc" both ways here, but "z" is ignored).
+// - Keyword ranks (prerelease=0/alpha=1/beta=2/rc=3) are a deliberate
+//   MacUpdater-style extension; Sparkle's raw char comparator would order
+//   suffixes alphabetically instead ("alpha" < "rc" both ways here, but "z"
+//   is ignored). "demo"/"trial" rank as prerelease (below alpha): a demo
+//   build of 6.7.0 is older than the 6.7.0 release. "nightly" is treated as
+//   an ignored channel word (like "plain"): "1.0.0-nightly" == "1.0.0" and
+//   "2.21 Nightly 8" > "2.21" (conservative: never offer stable over a
+//   nightly build of the same marketing version).
 // - Unrecognized qualifier words without digits (e.g. "plain", "x") collapse
 //   into the release rank, semver-build-metadata style: informative, not
 //   order-significant ("1.0plain" == "1.0").
+// - Numeric prerelease identifiers are compared as zero-numbered components
+//   ("1.0.0-1" > "1.0.0-alpha" because numeric 1 > 0). Semver §11 would rank
+//   numeric identifiers below alphanumeric ones; we keep the component model
+//   because hyphen tails also encode build numbers ("1.0-2" == "1.0.2").
 // - Semver build metadata ("+8", "+sha.abc") is stripped before parsing:
 //   "1.1.10+8" == "1.1.10" (semver §10 — metadata has no precedence).
 // - Strings we cannot honestly map ("v1"-shaped chunks mid-version, symbols,
@@ -39,6 +48,7 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
     /// `.beta`, sequence `"7"`. Pure `"2"` → number `"2"`, `.plain`, `"0"`.
     public struct Component: Sendable, Hashable {
         public enum Qualifier: Int, Sendable, Hashable {
+            case prerelease = 0 // accepted spellings: "demo", "trial" (below alpha)
             case alpha = 1   // accepted spellings: "alpha", "a"
             case beta = 2    // accepted spellings: "beta", "b" (Xcode/cask style)
             case rc = 3      // accepted spellings: "rc"
@@ -69,11 +79,11 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
             return Self.digitOrder(sequence, other.sequence)
         }
 
-        /// Numeric compare on digit strings without overflow: normalize, then
-        /// longer canonical form wins; equal length compares digit-by-digit.
-        static func digitOrder(_ a: String, _ b: String) -> VersionOrder {
-            let left = canonicalDigits(a)
-            let right = canonicalDigits(b)
+        /// Numeric compare on already-canonical digit strings without
+        /// overflow: longer canonical form wins; equal length compares
+        /// digit-by-digit. Callers pass `Component.number` / `.sequence`,
+        /// which `Component.init` already canonicalized.
+        static func digitOrder(_ left: String, _ right: String) -> VersionOrder {
             if left == right { return .equal }
             if left.count != right.count { return left.count < right.count ? .less : .greater }
             return left < right ? .less : .greater
@@ -138,12 +148,16 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
             body = String(body[..<plus])
         }
 
-        guard body.contains(where: Component.isASCIIDigit) else {
+        // Whitespace inside a version label is a separator, not a parse failure:
+        // "2.21 Nightly 8" (AdGuard live) becomes "2.21-Nightly-8" so the
+        // installed version is rankable instead of being treated as absent.
+        let normalizedBody = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: "-")
+        guard normalizedBody.contains(where: Component.isASCIIDigit) else {
             components = nil // no digits at all: never invent version semantics
             return
         }
 
-        let chunks = body.split(omittingEmptySubsequences: false) { $0 == "." || $0 == "-" }
+        let chunks = normalizedBody.split(omittingEmptySubsequences: false) { $0 == "." || $0 == "-" }
         var parsed: [Component] = []
         parsed.reserveCapacity(chunks.count)
         for chunk in chunks {
@@ -206,17 +220,16 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
         while index < characters.count, Component.isASCIIDigit(characters[index]) {
             index += 1
         }
-        let rest = Array(characters[index...]) // fresh array: slices keep absolute indices
-        guard !rest.isEmpty else {
+        guard index < characters.count else {
             return Component(number: String(characters[..<index]), qualifier: .plain, sequence: "")
         }
-        var lettersEnd = 0
-        while lettersEnd < rest.count, rest[lettersEnd].isASCII, rest[lettersEnd].isLetter {
+        var lettersEnd = index
+        while lettersEnd < characters.count, characters[lettersEnd].isASCII, characters[lettersEnd].isLetter {
             lettersEnd += 1
         }
-        guard lettersEnd > 0 else { return nil } // rest starts with a non-letter byte
-        let word = String(rest[..<lettersEnd]).lowercased()
-        let tailDigits = String(rest[lettersEnd...])
+        guard lettersEnd > index else { return nil } // rest starts with a non-letter byte
+        let word = String(characters[index..<lettersEnd]).lowercased()
+        let tailDigits = String(characters[lettersEnd...])
         guard tailDigits.allSatisfy(Component.isASCIIDigit) else { return nil } // compound/compound-tail
         if tailDigits.isEmpty {
             return Component(number: String(characters[..<index]), qualifier: Self.qualifier(for: word), sequence: "")
@@ -227,6 +240,7 @@ public struct AppVersion: Sendable, Hashable, CustomStringConvertible {
 
     static func knownQualifier(for word: String) -> Component.Qualifier? {
         switch word {
+        case "demo", "trial": return .prerelease
         case "alpha", "a": return .alpha
         case "beta", "b": return .beta
         case "rc": return .rc

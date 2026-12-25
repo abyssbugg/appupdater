@@ -72,6 +72,19 @@ final class AppState: ObservableObject {
     /// no-silent-failure contract.
     @Published private(set) var actionError: String?
 
+    /// True while a manual or scheduled check pipeline is running. Drives the
+    /// menu-bar extra's "Checking…" state and dynamic accessibility label.
+    @Published var isChecking = false
+
+    /// True during the inventory-scan phase of a check ("finding apps").
+    @Published var isFindingApps = false
+
+    /// Menu-bar navigation requests (set by the menu-bar extra, consumed by
+    /// MainWindowView / PackagesView / SystemUpdatesView).
+    @Published var requestedSidebar: SidebarItem?
+    @Published var requestedPackageID: String?
+    @Published var requestedSystemID: String?
+
     /// Verbatim failure of a custom scan-location store read (nil = healthy).
     /// Set only by the scan-root builder; cleared again on a healthy read.
     @Published private(set) var scanLocationsError: String?
@@ -79,11 +92,13 @@ final class AppState: ObservableObject {
     /// The exact owner-run command staged by the last Install press
     /// (nil until then). Shown verbatim in the window — the app itself
     /// never runs it.
-    @Published private(set) var lastInstallCommand: String?
+    @Published var lastInstallCommand: String?
+    @Published var lastInstallPackageID: String?
+    @Published var pendingTerminalAction: PendingTerminalAction?
 
     /// The bundle the staged command belongs to (replaces string-matching the
     /// command text, which broke for app names containing spaces).
-    @Published private(set) var lastInstallBundleID: String?
+    @Published var lastInstallBundleID: String?
 
     /// The last clicked-install OUTCOME — a real verified apply (user-space)
     /// or a green pkg staging carrying the owner-run command. Scoped to its
@@ -96,6 +111,12 @@ final class AppState: ObservableObject {
     /// Serialization guard: one install at a time; buttons disable and show
     /// progress off this.
     @Published private(set) var installInFlightBundleID: String?
+
+    /// Serialized update queue (Updatest parity): queued/running/completed
+    /// app and Homebrew updates with visible progress.
+    @Published var updateQueue = UpdateQueue()
+    @Published var updateQueueRunning = false
+    var updateQueueTask: Task<Void, Never>?
 
     /// The last clicked-install REFUSAL (pre-planning or planner rejection),
     /// scoped to its row. LIVED-TEST FIX 2026-10-29: refusals previously
@@ -111,34 +132,34 @@ final class AppState: ObservableObject {
     /// reason + code, or warnings + the OWNER-RUN `brew install --cask
     /// --adopt` command — AppUpdater never executes brew). Scoped to its
     /// row via ``lastAdoptDecisionBundleID``; the detail card renders it.
-    @Published private(set) var lastAdoptDecision: MASAdoptDecision?
-    @Published private(set) var lastAdoptDecisionBundleID: String?
+    @Published var lastAdoptDecision: MASAdoptDecision?
+    @Published var lastAdoptDecisionBundleID: String?
 
     /// Honest failure of the adopt flow ITSELF (before any gate decision —
     /// e.g. the cask catalog could not be loaded). nil = no flow failure.
     /// A gate REFUSAL is a decision value, not an error, and lands in
     /// ``lastAdoptDecision`` instead.
-    @Published private(set) var lastAdoptError: String?
+    @Published var lastAdoptError: String?
 
     /// The row an adopt decision is currently running for (nil = idle).
     /// Serialization guard: one adopt decision at a time.
-    @Published private(set) var adoptInFlightBundleID: String?
+    @Published var adoptInFlightBundleID: String?
 
     /// VENDOR-INSTALLER BRANCH watch surface (glue-wiring completion,
     /// 2026-11-04): honest status of the poll watch the detail card starts
     /// after the owner runs a staged vendor installer (`open "<installer>"`).
     /// nil = idle; text = the watch's current/terminal report, verbatim.
-    @Published private(set) var vendorWatchStatus: String?
-    @Published private(set) var vendorWatchInFlight = false
+    @Published var vendorWatchStatus: String?
+    @Published var vendorWatchInFlight = false
 
     /// RULE-PACK surface (glue-wiring completion, 2026-11-04): the verified
     /// packs (oldest import first), an honest failure line for the sheet
     /// (store corruption / verification refusal / persistence failure), and
     /// the last import receipt. A refusal or a failed persistence applied
     /// ZERO rules — the note says which.
-    @Published private(set) var rulePacks: [StoredRulePack] = []
-    @Published private(set) var rulePacksError: String?
-    @Published private(set) var rulePackImportNote: String?
+    @Published var rulePacks: [StoredRulePack] = []
+    @Published var rulePacksError: String?
+    @Published var rulePackImportNote: String?
 
     /// Master switch for the LOCAL summary notification (settings pane
     /// toggle; default ON). The distributed fire event is NOT gated on this
@@ -187,6 +208,74 @@ final class AppState: ObservableObject {
     /// Per-app rules, persisted to rules.json.
     let rules: RuleStore
 
+    /// Per-app tags (T20), persisted to tags.json.
+    let tagStore: TagStore
+
+    /// Per-app Sparkle channel overrides (T17), persisted to channel_overrides.json.
+    let channelOverrideStore: ChannelOverrideStore
+
+    /// Backups root for rollback UI (T20).
+    let backupsRoot: URL
+
+    // MARK: Updatest parity stores (preferences, ignores, notes, console, brew, system)
+
+    let preferencesStore: AppPreferencesStore
+    @Published var preferences: AppPreferences
+    let ignoreStore: IgnoreStore
+    @Published var ignoreEntries: [IgnoreEntry] = []
+    let notesStore: AppNotesStore
+    @Published var appNotes: [String: AppNote] = [:]
+    let consoleLog: ConsoleLogStore
+    @Published var consoleRevision = 0
+    @Published var showConsole = false
+    @Published var consoleSaving = false
+    @Published var consoleLogURL: URL?
+    let launchAtLoginService: LaunchAtLoginService
+    @Published var launchAtLoginStatus: LaunchAtLoginStatus = .unknown
+    let githubTokenStore: GitHubTokenStore
+    @Published var hasGitHubToken = false
+    let sudoTouchIDService: SudoTouchIDService
+    @Published var sudoTouchIDStatus: SudoTouchIDStatus = .unavailable
+    let communityCache: CommunityVersionCache
+    let homebrewService: HomebrewPackageService
+    let systemUpdateService: SystemUpdateService
+    let sparkleTrigger = SparkleTriggerCoordinator()
+    @Published var homebrewSnapshot: HomebrewPackagesSnapshot?
+    @Published var homebrewCheckedAt: Date?
+    @Published var homebrewLoading = false
+    @Published var homebrewError: String?
+    var homebrewLoadTask: Task<Void, Never>?
+    @Published var homebrewOutput: HomebrewCommandResult?
+    @Published var homebrewActionInFlight: String?
+    @Published var systemSnapshot: SystemUpdateSnapshot?
+    @Published var systemCheckedAt: Date?
+    @Published var homebrewSelfUpdateAt: Date?
+    @Published var homebrewSelfUpdateVersion: String?
+    @Published var systemLoading = false
+    @Published var systemError: String?
+    @Published var systemActionInFlight: String?
+    @Published var communityShareStatus: String?
+    @Published var communityShareInFlight = false
+    @Published var preferencesError: String?
+    @Published var ignoreError: String?
+    @Published var notesError: String?
+    @Published var githubTokenStatus: String?
+    @Published var sudoTouchIDMessage: String?
+    @Published var selectedCategory: AppCategory = .all
+    @Published var lastActionMessage: String?
+
+    /// Loaded tags / channel overrides / backup list (T17/T20).
+    @Published var tags: [AppTag] = []
+    @Published var tagError: String?
+    /// Context-menu "New Tag…" request consumed by AppListPane's alert.
+    @Published var pendingTagTarget: String?
+    @Published var channelOverrides: [String: String] = [:]
+    @Published var channelError: String?
+    @Published var backups: [BackupRecord] = []
+    @Published var restoreMessage: String?
+    @Published var restoreError: String?
+    @Published var restoreInFlight = false
+
     private let scheduleStore: ScheduleFileStore
     private let scanDirectories: [URL]
     private let seams: SeamRouter
@@ -218,7 +307,7 @@ final class AppState: ObservableObject {
     let manualSourceStore: ManualSourceStore
 
     /// Builds the engine's per-app manual-source seam from the shared store.
-    private let manualSourceResolver: ManualSourceResolverService
+    let manualSourceResolver: ManualSourceResolverService
     /// RULE-PACK STORE (GAP #24 wiring): verified EdDSA rule packs (cask
     /// alias additions + under-manual cask pins). Fed to BOTH consumers via
     /// their locked layers at init; the sheet manages it. internal so the
@@ -245,6 +334,7 @@ final class AppState: ObservableObject {
     /// launch only (the honest relaunch contract the settings caption
     /// states verbatim).
     @Published private(set) var displaySettings: DisplaySettings
+    @Published var navigationState: NavigationState
 
     /// Verbatim settings-migration outcome line (nil = the normal
     /// fresh-envelope / already-current case). A migration FAILURE lands
@@ -256,19 +346,19 @@ final class AppState: ObservableObject {
     /// to the control that caused it.
     @Published private(set) var displayError: String?
 
-    /// The display choice THIS launch was decided with — the activation-
-    /// policy and dock-badge authority. The picker writes
-    /// ``displaySettings`` for the next launch only.
+    /// The live dock-presence authority (activation policy + dock badge).
+    /// Updated immediately when the display mode changes.
     /// (Internal, not private: the polish extension AppState+Polish.swift
     /// owns these behaviors and extensions in another file cannot see
     /// private members — the same cross-file reality that put
     /// ``setNotificationsEnabled`` here.)
-    let launchShowInDock: Bool
+    var launchShowInDock: Bool
 
     /// GAP #26 stores over the shared app-support settings directory (both
     /// filenames registered in the core SettingsMigration envelope).
     let displaySettingsStore: DisplaySettingsStore
     let welcomeTourStore: WelcomeTourStateStore
+    let navigationStore: NavigationStateStore
 
     /// The welcome-tour window + its delegate holder (NSWindow holds its
     /// delegate weakly — this is the strong reference). Non-nil only while
@@ -308,7 +398,7 @@ final class AppState: ObservableObject {
         rulesDirectory: URL? = nil,
         scheduleDirectory: URL? = nil,
         appSupportDirectory: URL? = nil,
-        scanDirectories: [URL] = [URL(fileURLWithPath: "/Applications")]
+        scanDirectories: [URL] = DefaultScanRoots.roots()
     ) {
         let support = appSupportDirectory ?? Self.defaultAppSupportDirectory
         self.appSupportDirectory = support
@@ -339,11 +429,34 @@ final class AppState: ObservableObject {
         // window exists (rationale in AppUIStateStores.swift's header).
         self.displaySettingsStore = DisplaySettingsStore(directory: support)
         self.welcomeTourStore = WelcomeTourStateStore(directory: support)
+        self.navigationStore = NavigationStateStore(directory: support)
+        self.navigationState = navigationStore.load()
         let display = displaySettingsStore.load()
         self.displaySettings = display
         self.launchShowInDock = display.showInDock
 
+        let preferencesStore = AppPreferencesStore(directory: support)
+        self.preferencesStore = preferencesStore
+        let loadedPreferences = preferencesStore.load()
+        self.preferences = loadedPreferences
+        self.ignoreStore = IgnoreStore(directory: support)
+        self.notesStore = AppNotesStore(directory: support)
+        self.consoleLog = ConsoleLogStore(maxEntries: loadedPreferences.maxLogEntries)
+        self.launchAtLoginService = LaunchAtLoginService.live()
+        self.githubTokenStore = GitHubTokenStore()
+        self.sudoTouchIDService = SudoTouchIDService()
+        self.communityCache = CommunityVersionCache(directory: support)
+        self.homebrewService = HomebrewPackageService(
+            runner: .live(timeout: 300),
+            forceUpgrade: loadedPreferences.useBrewForceUpgrade)
+        self.systemUpdateService = SystemUpdateService(
+            runner: .live(timeout: 120),
+            session: proxySession.session,
+            notesService: SoftwareUpdateNotesService(session: proxySession.session))
         self.rules = RuleStore(directory: rulesDirectory)
+        self.tagStore = TagStore(directory: support)
+        self.channelOverrideStore = ChannelOverrideStore(directory: support)
+        self.backupsRoot = support.appendingPathComponent("backups", isDirectory: true)
         self.scheduleStore = ScheduleFileStore(directory: scheduleDirectory)
         self.scanDirectories = scanDirectories
         self.scanLocationStore = ScanLocationStore(directory: support)
@@ -380,6 +493,15 @@ final class AppState: ObservableObject {
         presentWelcomeTourIfNeeded()
         armDockBadgeObserver()
         restoreLastChecks()
+        Task { [weak self] in
+            await self?.loadTags()
+            await self?.loadChannelOverrides()
+            await self?.loadIgnoreEntries()
+            await self?.loadNotes()
+            await self?.refreshLaunchAtLoginStatus()
+            await self?.refreshGitHubTokenStatus()
+            await self?.refreshSudoTouchIDStatus()
+        }
         startScheduler()
         startFileSystemMonitor()
     }
@@ -388,23 +510,6 @@ final class AppState: ObservableObject {
         engineTask?.cancel()
         fsMonitorTask?.cancel()
         welcomeTask?.cancel()
-    }
-
-    // MARK: Derived surfaces for the two views
-
-    /// Menu-bar data (pure transform over rows + snapshot; recomputed per
-    /// render — MenuData never caches or polls).
-    var menuData: MenuData {
-        MenuData(appRowSummary: list.rows, schedule: schedule, now: Date())
-    }
-
-    /// Coordinator-owned classification for the menu's `.currentApps`
-    /// section — exactly the one MenuData deliberately refuses to guess:
-    /// ONLY `verdict == "current"` rows count as up to date. Rule-muted
-    /// update claims and failed/unknown verdicts are excluded (honest
-    /// neither-pending-nor-current stance, stated in MenuData's docs).
-    var upToDateCount: Int {
-        list.rows.filter { $0.check?.verdict == "current" }.count
     }
 
     // MARK: Scheduling lifecycle (engine stream consumer + persistence)
@@ -429,12 +534,22 @@ final class AppState: ObservableObject {
 
         engineTask = Task { [weak self] in
             guard let self else { return }
-            let loaded: ScheduleSnapshot
+            var loaded: ScheduleSnapshot
             do {
                 loaded = try await self.scheduleStore.load()
             } catch {
                 self.scheduleError = "schedule.json load failed — \(error)"
                 loaded = ScheduleSnapshot(policy: SchedulePolicy(), state: ScheduleState())
+            }
+            if loaded.policy.cadence == nil {
+                var policy = loaded.policy
+                policy.cadence = self.preferences.autoRefreshCadence.rawValue
+                policy.timeOfDayMinutes = self.preferences.autoRefreshTimeMinutes
+                if self.preferences.autoRefreshCadence == .manual {
+                    policy.intervalMinutes = 0
+                }
+                loaded = ScheduleSnapshot(policy: policy, state: loaded.state)
+                try? await self.scheduleStore.save(loaded)
             }
             self.schedule = loaded
 
@@ -469,13 +584,24 @@ final class AppState: ObservableObject {
         startScheduler()
     }
 
+    /// Applies the General settings "Check for updates" cadence + time to the
+    /// schedule engine (daily/weekly/monthly at the chosen local time, or
+    /// manual = off). Called when either control changes.
+    func applyAutoRefreshSchedule() async {
+        var policy = schedule.policy
+        policy.cadence = preferences.autoRefreshCadence.rawValue
+        policy.timeOfDayMinutes = preferences.autoRefreshTimeMinutes
+        if preferences.autoRefreshCadence == .manual {
+            policy.intervalMinutes = 0
+        } else if policy.intervalMinutes <= 0 {
+            policy.intervalMinutes = 240
+        }
+        await applyPolicy(policy)
+    }
+
     /// The supplier the engine consults before every fire: the CURRENT
     /// autoCheck decisions (fresh reads — rule edits apply to the next fire
     /// with no restart, mirroring the engine's seam contract).
-    func autoCheckBundleIDs() -> [String] {
-        list.rows.filter { $0.decision.autoCheck }.map { $0.app.bundleIdentifier }
-    }
-
     /// The engine's fire seam.
     ///
     /// `ids == nil` means "no app opted into autoCheck" — the fire STILL
@@ -498,7 +624,14 @@ final class AppState: ObservableObject {
     /// MANUAL path note (LOCKED): `pipelineRows()` (Check Now) posts nothing
     /// and touches ``lastScheduledPendingNames`` — scheduled fires only.
     func scheduledFire(_ ids: [String]?) async throws -> Int {
+        isChecking = true
+        isFindingApps = true
+        defer {
+            isChecking = false
+            isFindingApps = false
+        }
         let apps = try await ProductionAppScanner().scan(directoryURLs: effectiveScanDirectories())
+        isFindingApps = false
         // nil ids = the list had nothing to supply (always true at launch, before
         // any rows exist). Resolve targets from THIS scan + the rules' autoCheck
         // decisions (default ON; `.noAutoCheck` opts out), so the first fire
@@ -541,13 +674,6 @@ final class AppState: ObservableObject {
     }
 
     /// Prior verdicts carried onto a fresh scan (`CheckCarryOver`): unchanged
-    /// apps keep their check; new, moved, or self-updated apps get an
-    /// unchecked placeholder. No source is consulted (LOCKED decision 13).
-    func carriedChecks(for apps: [InstalledApp]) -> [UpdateCheck] {
-        let carried = CheckCarryOver.carry(previousChecks: lastChecks, previousApps: lastApps, newApps: apps)
-        return zip(apps, carried).map { app, check in check ?? UpdateCheck(app: app, candidates: [], resolved: nil) }
-    }
-
     // MARK: Gap-sprint wiring (scan roots, source roster, FS monitor)
 
     /// The scan roots for this pass: the base roots (default /Applications)
@@ -571,7 +697,6 @@ final class AppState: ObservableObject {
         }
         return roots
     }
-
 
     /// FS-event monitor (gap #17). SCOPE GUARD (LOCKED, restated): an FS
     /// event may trigger an INVENTORY re-scan only — never source checks,
@@ -680,11 +805,6 @@ final class AppState: ObservableObject {
                 newlyPendingNames: newNames, candidates: candidates))
     }
 
-
-
-
-
-
     /// Shapes and posts ONE local notification for this fire (thin class-body
     /// wrapper: the pure content building + the UN posting bulk live in
     /// AppState+NotificationsSupport.swift for file-length lint; the
@@ -727,6 +847,16 @@ final class AppState: ObservableObject {
         notificationsEnabled = enabled
     }
 
+    /// Writer for the action banner used by parity extensions (private(set)
+    /// setters are file-scoped).
+    func setActionError(_ message: String?) {
+        actionError = message
+    }
+
+    func setAutoApplyError(_ message: String?) {
+        autoApplyError = message
+    }
+
     /// Settings-pane writer for the "Show in" picker (GAP #26). Persists
     /// immediately; the activation policy + dock badge apply on the NEXT
     /// launch (the caption in ScheduleSettingsView states this verbatim —
@@ -736,13 +866,27 @@ final class AppState: ObservableObject {
     /// `private(set)` writers cannot be reached from another file's
     /// extension.
     func setDisplayMode(showInDock: Bool) {
-        displaySettings = DisplaySettings(showInDock: showInDock)
+        setDisplayMode(DisplayMode.from(showInDock: showInDock))
+    }
+
+    /// Settings-pane writer for the Display mode picker. Persists immediately
+    /// and applies the activation policy + Dock badge right away (Updatest
+    /// switches live; no relaunch required). On a save failure the in-memory
+    /// value snaps back to the disk truth and the verbatim error lands in
+    /// ``displayError``.
+    func setDisplayMode(_ mode: DisplayMode) {
+        let next = DisplaySettings(mode: mode)
+        displaySettings = next
         do {
-            try displaySettingsStore.save(displaySettings)
+            try displaySettingsStore.save(next)
             displayError = nil
+            launchShowInDock = next.showInDock
+            applyLaunchDisplayState(next)
         } catch {
             displayError = "display_settings.json save failed — \(error)"
             displaySettings = displaySettingsStore.load()
+            launchShowInDock = displaySettings.showInDock
+            applyLaunchDisplayState(displaySettings)
         }
     }
 
@@ -764,105 +908,48 @@ final class AppState: ObservableObject {
     /// Decision-14 settings store (global master switch + per-app opt-ins).
     let autoApplySettingsStore = AutoApplySettingsStore()
 
-    /// The per-use consent surface: the click delegates to the Decision-14
-    /// extension and any refusal/failure lands verbatim in the action banner.
-    func typeStagedCommandInTerminal(_ command: String) {
-        if let error = terminalTypingError(for: command) {
-            actionError = error
-        }
+    /// Current auto-apply consent state (loaded by the settings sheet; both
+    /// switches default OFF). Mutated only through the setter methods below.
+    @Published var autoApplySettings = AutoApplySettings()
+    @Published private(set) var autoApplyError: String?
+
+    /// Whether a clicked install asks the coordinator to relaunch the app
+    /// after a green swap (persisted in UserDefaults; default OFF).
+    @Published var relaunchAfterInstall: Bool =
+        UserDefaults.standard.bool(forKey: "relaunchAfterInstall") {
+        didSet { UserDefaults.standard.set(relaunchAfterInstall, forKey: "relaunchAfterInstall") }
     }
 
-    func pipelineRows() async throws -> [AppRow] {
-        let apps = try await ProductionAppScanner().scan(directoryURLs: effectiveScanDirectories())
-        let checks = await UpdateCheckEngine(
-            sources: await checkSources(),
-            manualSource: manualSourceResolver.engineResolver(
-                session: proxySession.session, githubCacheDirectory: appSupportDirectory),
-            verifiedInstalls: VerifiedInstallLedger(directory: appSupportDirectory),
-            feedDerivation: FeedDerivationResolver { app in
-                SparkleFeedDerivation.candidateFeeds(appBundlePath: app.path)
-            }
-        ).checkAll(apps: apps)
-        lastApps = apps
-        lastChecks = checks
-        persistLastChecks()
-        return await rules.evaluate(apps: apps, checks: checks)
+    /// T14 opt-in: allow forceTerminate() as the last quit-ladder rung
+    /// (persisted in UserDefaults; default OFF).
+    @Published var forceQuitRunningApps: Bool =
+        UserDefaults.standard.bool(forKey: "forceQuitRunningApps") {
+        didSet { UserDefaults.standard.set(forceQuitRunningApps, forKey: "forceQuitRunningApps") }
     }
 
-    /// The rule mutator behind the VM's ignore seams: persist the rule,
-    /// return re-evaluated rows over the LAST known pipeline outputs so the
-    /// decision is visible immediately without a full re-check.
-    func applyRule(
-        _ kind: RuleKind, _ bundleID: String, _ version: String?
-    ) async throws -> [AppRow] {
-        // First-ever rule press before any scan ran: populate the inventory
-        // so the returned rows are real rows, not an empty artifact.
-        if lastApps.isEmpty {
-            lastApps = try await ProductionAppScanner().scan(directoryURLs: effectiveScanDirectories())
-        }
-        switch kind {
-        case .ignoreBundle:
-            try await rules.ignoreBundle(bundleID)
-        case .ignoreVersion:
-            guard let version, !version.isEmpty else {
-                throw ActionFailure.ignoreVersionNeedsClaim
-            }
-            try await rules.ignoreVersion(bundleID, version: version)
-        case .autoCheck:
-            try await rules.setAutoCheck(bundleID, true)
-        case .noAutoCheck:
-            try await rules.setAutoCheck(bundleID, false)
-        }
-        return await rules.evaluate(apps: lastApps, checks: lastChecks)
-    }
+    /// Menu-bar "Settings…" request consumed by MainWindowView (T15 / IR-23).
+    @Published var requestedSettingsSheet: SettingsSheet?
 
-    /// Per-app automatic-check opt-in/out (window detail toggle). The VM
-    /// exposes no two-direction autoCheck seam (its mutator creates rules),
-    /// so the window calls HERE for this one; failures surface through
-    /// `actionError` — never swallowed silently.
-    func setAutoCheck(_ bundleID: String, _ enabled: Bool) async {
-        do {
-            try await rules.setAutoCheck(bundleID, enabled)
-            actionError = nil
-            await list.setRows(await rules.evaluate(apps: lastApps, checks: lastChecks))
-        } catch {
-            actionError = "auto-check toggle failed — \(error)"
-        }
-    }
-
-    /// Un-ignores everything for one bundle (evaluate → fresh rows).
-    func removeRules(for bundleID: String) async {
-        do {
-            try await rules.removeBundleRules(bundleID)
-            actionError = nil
-            await list.setRows(await rules.evaluate(apps: lastApps, checks: lastChecks))
-        } catch {
-            actionError = "rule cleanup failed — \(error)"
-        }
-    }
+    /// Last cask-catalog refresh/revalidation (T15 freshness footer).
+    @Published var caskIndexRefreshedAt: Date?
 
     // MARK: Clicked-install boundary (the click IS the consent)
 
-    /// The clicked-install entry point (rows, detail card, notifications).
-    /// User-space updates (dmg/zip) run the VERIFIED CHAIN in-process —
-    /// exactly the sequence `appupdater-cli install --apps <name> --apply`
-    /// runs (plan → download → HTTPS + SHA-256 + artifact-magic verify →
-    /// backup → quit → swap → postScan); receipts publish verbatim. A green
-    /// .pkg staging instead surfaces the owner-run command (pasteboard +
-    /// verbatim display) — installer(8) is NEVER executed by this app,
-    /// unchanged. Serialized: one install at a time (installs are heavy);
-    /// refusals and aborts surface honestly via ``actionError``.
-    func requestInstall(bundleID: String) async {
-        guard installInFlightBundleID == nil else { return }
+
+
+    func runInstallNow(bundleID: String) async {
+        while installInFlightBundleID != nil {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
         guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else {
             return
         }
         installInFlightBundleID = bundleID
         defer { installInFlightBundleID = nil }
-        // A fresh attempt clears the previous refusal for this row — the card
-        // shows the CURRENT truth, never a stale complaint.
         lastInstallError = nil
         lastInstallErrorBundleID = nil
+        lastInstallOutcome = nil
+        lastInstallOutcomeBundleID = nil
         do {
             let outcome = try await performClickedInstall(row: row)
             lastInstallOutcome = outcome
@@ -874,8 +961,6 @@ final class AppState: ObservableObject {
                 pasteboard.clearContents()
                 pasteboard.setString(staged, forType: .string)
             } else {
-                // A real apply (or an abort): drop any stale staged command
-                // so the card shows THIS outcome, not a dead command.
                 lastInstallCommand = nil
                 lastInstallBundleID = nil
             }
@@ -887,100 +972,9 @@ final class AppState: ObservableObject {
                 actionError = message
             }
         } catch {
-            // Surface the refusal where the user IS (the detail card), not
-            // only on the list column's banner — see lastInstallError's doc.
             lastInstallError = "Update for \(row.app.name) refused: \(error.localizedDescription)"
             lastInstallErrorBundleID = bundleID
             actionError = lastInstallError
-        }
-    }
-
-    /// MAS→Homebrew adoption for a Store row (glue-wiring completion):
-    /// runs the engine's adopt gate and publishes the verbatim decision.
-    /// An eligible decision's OWNER-RUN command rides the SAME pasteboard +
-    /// display surface as the staged-PKG command (``lastInstallCommand``).
-    /// AppUpdater never executes brew; force is not offered from a click.
-    /// (Thin wrapper; the flow bulk lives in AppState+GlueSupport.swift.)
-    func requestAdopt(bundleID: String) async {
-        guard adoptInFlightBundleID == nil else { return }
-        guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else {
-            return
-        }
-        adoptInFlightBundleID = bundleID
-        defer { adoptInFlightBundleID = nil }
-        // A fresh attempt clears the previous decision/error for this row —
-        // the card shows the CURRENT truth, never a stale receipt.
-        lastAdoptDecision = nil
-        lastAdoptDecisionBundleID = bundleID
-        lastAdoptError = nil
-        switch await performAdoptFlow(row: row) {
-        case .catalogFailure(let text):
-            lastAdoptError = text
-        case .decision(let decision):
-            lastAdoptDecision = decision
-            if let command = decision.stagedCommand {
-                lastInstallCommand = command
-                lastInstallBundleID = bundleID
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setString(command, forType: .string)
-            }
-        }
-    }
-
-    /// VENDOR-INSTALLER BRANCH watch (thin wrapper; the poll bulk lives in
-    /// AppState+GlueSupport.swift — observational only, LOCKED decision 13).
-    func requestVendorWatch() async {
-        guard !vendorWatchInFlight else { return }
-        guard let staging = lastInstallOutcome?.vendorFlow?.staging else { return }
-        vendorWatchInFlight = true
-        defer { vendorWatchInFlight = false }
-        vendorWatchStatus = "Watching \(staging.expectedInstallDirectory) for "
-            + "\(staging.expectedAppBundleName)…"
-        vendorWatchStatus = await runVendorWatchPoll(target: staging.watch, label: staging.expectedAppBundleName)
-    }
-
-    /// Rule-pack surface (thin wrappers; bulk in AppState+GlueSupport.swift).
-    /// A store that cannot be read surfaces its clean-text error — never a
-    /// fake-empty list; a refused pack or a failed persistence applies ZERO
-    /// rules and says so verbatim.
-    func reloadRulePacks() {
-        do {
-            rulePacks = try readRulePacks()
-            rulePacksError = nil
-        } catch {
-            rulePacks = []
-            rulePacksError = "\(error)"
-        }
-    }
-
-    func importRulePack(at url: URL) async {
-        rulePackImportNote = nil
-        switch await importRulePackChecked(at: url) {
-        case .imported(let note):
-            reloadRulePacks()
-            rulePackImportNote = note
-            rulePacksError = nil
-        case .failed(let text):
-            rulePacksError = text
-        }
-    }
-
-    func removeRulePack(sourceFile: String) {
-        rulePackImportNote = nil
-        do {
-            try removeRulePackChecked(sourceFile: sourceFile)
-            reloadRulePacks()
-            rulePacksError = nil
-        } catch {
-            rulePacksError = "\(error)"
-        }
-    }
-
-    /// Menu "View Details": open the window with this row preselected.
-    func showDetails(bundleID: String) {
-        if let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) {
-            list.select(row.id)
         }
     }
 }

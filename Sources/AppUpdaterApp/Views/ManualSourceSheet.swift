@@ -74,6 +74,7 @@ public struct ManualSourceSheet: View {
     @State private var repoField: String = ""
     @State private var tokenField: String = ""
     @State private var errorLine: String?
+    @State private var pendingRemove: ManualPinRow?
 
     public var body: some View {
         Form {
@@ -132,6 +133,22 @@ public struct ManualSourceSheet: View {
         .formStyle(.grouped)
         .frame(minWidth: 460, minHeight: 380)
         .onAppear { loadRows() }
+        .confirmationDialog(
+            "Remove Manual Source?",
+            isPresented: Binding(
+                get: { pendingRemove != nil },
+                set: { if !$0 { pendingRemove = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                if let row = pendingRemove { removePin(row: row) }
+                pendingRemove = nil
+            }
+            Button("Cancel", role: .cancel) { pendingRemove = nil }
+        } message: {
+            Text("AppUpdater will stop checking " + (pendingRemove?.displayName ?? "this app")
+                + " through this manual source. The app falls back to its auto-detected sources.")
+        }
     }
 
     /// Kind-conditional honest hint (what the pin attests and what happens to
@@ -183,7 +200,7 @@ public struct ManualSourceSheet: View {
             }
             Spacer()
             Button {
-                removePin(row: row)
+                pendingRemove = row
             } label: {
                 Label("Remove", systemImage: "trash")
             }

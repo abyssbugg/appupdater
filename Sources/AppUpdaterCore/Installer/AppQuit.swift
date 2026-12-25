@@ -26,9 +26,35 @@ import AppKit
 /// inside the default closures; only refs (a bundle id, a value) cross.
 public struct RunningRef: Sendable, Equatable, Hashable {
     public let bundleIdentifier: String
+    /// Process id when known (the shipped NSWorkspace seam fills it). Optional
+    /// so hermetic tests can keep constructing refs by bundle id alone.
+    public let processIdentifier: Int32?
 
-    public init(bundleIdentifier: String) {
+    public init(bundleIdentifier: String, processIdentifier: Int32? = nil) {
         self.bundleIdentifier = bundleIdentifier
+        self.processIdentifier = processIdentifier
+    }
+}
+
+/// The escalation stage that actually ended a quit (recorded in receipts).
+public enum QuitEscalation: String, Codable, Hashable, Sendable {
+    case appleScript = "apple_script"
+    case terminate = "terminate"
+    case forceTerminate = "force_terminate"
+}
+
+/// Full outcome of a quit attempt, including which escalation stage succeeded.
+public struct QuitOutcome: Sendable, Equatable {
+    public let wasRunning: Bool
+    public let escalation: QuitEscalation?
+    public let instancesSwept: Int
+    public let detail: String
+
+    public init(wasRunning: Bool, escalation: QuitEscalation?, instancesSwept: Int, detail: String) {
+        self.wasRunning = wasRunning
+        self.escalation = escalation
+        self.instancesSwept = instancesSwept
+        self.detail = detail
     }
 }
 
@@ -114,6 +140,15 @@ public struct AppTerminator: Sendable {
     /// calls `NSRunningApplication.terminate()`).
     public let terminate: @MainActor @Sendable (RunningRef) -> Bool
 
+    /// First rung of the ladder: AppleScript `tell application id ... to quit`.
+    /// `true` when the script executed without error (request delivered, not
+    /// proof of exit). MainActor-confined; the default uses NSAppleScript.
+    public let appleScriptQuit: @MainActor @Sendable (RunningRef) -> Bool
+
+    /// Last rung: `NSRunningApplication.forceTerminate()`. ONLY invoked when
+    /// the caller explicitly opts in (`allowForceQuit: true`); never silently.
+    public let forceTerminate: @MainActor @Sendable (RunningRef) -> Bool
+
     /// Launches the app at the given URL; `true` when the launch request was
     /// dispatched successfully. MainActor-confined (the default touches
     /// `NSWorkspace.shared.openApplication`).
@@ -124,24 +159,46 @@ public struct AppTerminator: Sendable {
     /// wall-clock stays tiny).
     private let pollInterval: Duration
 
+    /// How long each escalation rung is given to observe absence before moving
+    /// to the next rung (production default 2 s; tests inject a tiny value).
+    private let stageGrace: TimeInterval
+
     private static let defaultPollInterval = Duration.milliseconds(200)
+    private static let defaultStageGrace: TimeInterval = 2
 
     /// Shipped wiring: real workspace reads/graceful terminal request/LaunchServices
     /// relaunch. No force-kill anywhere (see policy above).
     public init() {
         let runningSeam: @MainActor @Sendable () -> [RunningRef] = {
             NSWorkspace.shared.runningApplications.compactMap { app in
-                app.bundleIdentifier.map(RunningRef.init(bundleIdentifier:))
+                app.bundleIdentifier.map {
+                    RunningRef(bundleIdentifier: $0, processIdentifier: app.processIdentifier)
+                }
             }
         }
+        let resolveTarget: @MainActor @Sendable (RunningRef) -> NSRunningApplication? = { ref in
+            let candidates = NSWorkspace.shared.runningApplications
+                .filter { $0.bundleIdentifier == ref.bundleIdentifier }
+            if let pid = ref.processIdentifier {
+                return candidates.first { $0.processIdentifier == pid } ?? candidates.first
+            }
+            return candidates.first
+        }
         let terminateSeam: @MainActor @Sendable (RunningRef) -> Bool = { ref in
-            // Re-resolve by bundle id at request time instead of parking an
-            // NSRunningApplication: the instance may have exited between the
-            // discovery poll and this call; stale references are dropped, and
-            // any remaining same-id instance is targeted (documented above).
-            NSWorkspace.shared.runningApplications
-                .first { $0.bundleIdentifier == ref.bundleIdentifier }?
-                .terminate() ?? false
+            resolveTarget(ref)?.terminate() ?? false
+        }
+        let forceTerminateSeam: @MainActor @Sendable (RunningRef) -> Bool = { ref in
+            resolveTarget(ref)?.forceTerminate() ?? false
+        }
+        let appleScriptSeam: @MainActor @Sendable (RunningRef) -> Bool = { ref in
+            let escaped = ref.bundleIdentifier
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            guard let script = NSAppleScript(
+                source: "tell application id \"\(escaped)\" to quit") else { return false }
+            var errorInfo: NSDictionary?
+            _ = script.executeAndReturnError(&errorInfo)
+            return errorInfo == nil
         }
         let openerSeam: @MainActor @Sendable (URL) async throws -> Bool = { url in
             try await withCheckedThrowingContinuation {
@@ -161,8 +218,11 @@ public struct AppTerminator: Sendable {
         }
         self.running = runningSeam
         self.terminate = terminateSeam
+        self.appleScriptQuit = appleScriptSeam
+        self.forceTerminate = forceTerminateSeam
         self.opener = openerSeam
         self.pollInterval = Self.defaultPollInterval
+        self.stageGrace = Self.defaultStageGrace
     }
 
     /// Injectable seams + poll cadence. Internal: the public surface keeps the
@@ -173,12 +233,18 @@ public struct AppTerminator: Sendable {
         running: @escaping @MainActor @Sendable () -> [RunningRef],
         terminate: @escaping @MainActor @Sendable (RunningRef) -> Bool,
         opener: @escaping @MainActor @Sendable (URL) async throws -> Bool,
-        pollInterval: Duration
+        pollInterval: Duration,
+        appleScriptQuit: @escaping @MainActor @Sendable (RunningRef) -> Bool = { _ in false },
+        forceTerminate: @escaping @MainActor @Sendable (RunningRef) -> Bool = { _ in false },
+        stageGrace: TimeInterval = 2
     ) {
         self.running = running
         self.terminate = terminate
+        self.appleScriptQuit = appleScriptQuit
+        self.forceTerminate = forceTerminate
         self.opener = opener
         self.pollInterval = pollInterval
+        self.stageGrace = max(0, stageGrace)
     }
 
     /// First running instance with the bundle id, or nil. Diagnostic helper
@@ -193,39 +259,113 @@ public struct AppTerminator: Sendable {
             .first { $0.bundleIdentifier == bundleIdentifier }
     }
 
-    /// Gracefully quits the running instance of `bundleIdentifier`.
+    /// Gracefully quits every running instance of `bundleIdentifier`.
     ///
     /// Outcome contract (frozen by this lane's brief):
     /// - `false` — nothing was running. The caller (install executor) decides
-    ///   what step receipt that means; no `terminate` request is made.
-    /// - `true` — an instance was found, asked to quit, and observed GONE
-    ///   (absence poll) within `timeout` seconds.
+    ///   what step receipt that means; no quit request is made.
+    /// - `true` — at least one instance was found, asked to quit, and observed
+    ///   GONE (absence poll) within `timeout` seconds.
     /// - throws `InstallerError.quitTimedOut(app:foundRunning:)` with
-    ///   `foundRunning: true` — an instance was found but did not exit within
+    ///   `foundRunning: true` — instances were found but did not exit within
     ///   `timeout`. Also propagates `CancellationError` if the task is
     ///   cancelled mid-poll (honest cancellation; no swallow).
     ///
-    /// Absence polling (every 200 ms) is the truth source: `terminate`'s
-    /// return value is only the request handshake, not proof of exit.
-    public func quit(bundleIdentifier: String, timeout: TimeInterval = 10) async throws -> Bool {
-        let candidates = await running()
-        guard let target = candidates.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
-            // None running: step receipt is the caller's decision — the brief
-            // pins "false WITHOUT calling terminate".
-            return false
+    /// Escalation ladder (T14): AppleScript quit → `terminate()` → opt-in
+    /// `forceTerminate()`. Each rung is given `stageGrace` seconds to observe
+    /// absence; force is NEVER used unless `allowForceQuit` is true. All
+    /// matching instances are swept at every rung.
+    public func quit(
+        bundleIdentifier: String,
+        timeout: TimeInterval = 10,
+        allowForceQuit: Bool = false
+    ) async throws -> Bool {
+        let outcome = try await quitWithOutcome(
+            bundleIdentifier: bundleIdentifier, timeout: timeout, allowForceQuit: allowForceQuit)
+        return outcome.wasRunning
+    }
+
+    /// Full quit outcome (which escalation rung succeeded + how many instances
+    /// were swept). Same contract as ``quit(bundleIdentifier:timeout:allowForceQuit:)``.
+    public func quitWithOutcome(
+        bundleIdentifier: String,
+        timeout: TimeInterval = 10,
+        allowForceQuit: Bool = false
+    ) async throws -> QuitOutcome {
+        let initial = await running().filter { $0.bundleIdentifier == bundleIdentifier }
+        guard !initial.isEmpty else {
+            return QuitOutcome(
+                wasRunning: false, escalation: nil, instancesSwept: 0,
+                detail: "no running instance of \(bundleIdentifier) — nothing to quit")
+        }
+        let total = initial.count
+        let deadline = Date().addingTimeInterval(max(0, timeout))
+        var lastEscalation: QuitEscalation?
+        var current = initial
+
+        func remaining() -> TimeInterval { max(0, deadline.timeIntervalSinceNow) }
+
+        // Rung 1: AppleScript quit.
+        if !current.isEmpty {
+            var delivered = false
+            for ref in current where await appleScriptQuit(ref) {
+                delivered = true
+            }
+            if delivered {
+                lastEscalation = .appleScript
+                let grace = min(stageGrace, remaining())
+                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: grace) {
+                    return QuitOutcome(
+                        wasRunning: true, escalation: .appleScript, instancesSwept: total,
+                        detail: "quit via apple_script (\(total) instance(s) swept); observed gone")
+                }
+                current = await running().filter { $0.bundleIdentifier == bundleIdentifier }
+            }
         }
 
-        _ = await terminate(target)
-        // Deliberate: a `false` handshake (refusal, stale instance, race) is
-        // NOT fabricated into an error — the absence poll still runs and
-        // reports the real outcome (app gone anyway -> true; still there ->
-        // quitTimedOut). Nothing is silently assumed.
-
-        let absent = try await awaitAbsence(of: bundleIdentifier, running: running, timeout: timeout)
-        guard absent else {
-            throw InstallerError.quitTimedOut(app: bundleIdentifier, foundRunning: true)
+        // Rung 2: NSRunningApplication.terminate().
+        if !current.isEmpty {
+            var delivered = false
+            for ref in current where await terminate(ref) {
+                delivered = true
+            }
+            if delivered {
+                lastEscalation = .terminate
+                let grace = min(stageGrace, remaining())
+                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: grace) {
+                    return QuitOutcome(
+                        wasRunning: true, escalation: .terminate, instancesSwept: total,
+                        detail: "quit via terminate (\(total) instance(s) swept); observed gone")
+                }
+                current = await running().filter { $0.bundleIdentifier == bundleIdentifier }
+            }
         }
-        return true
+
+        // Rung 3: opt-in forceTerminate().
+        if allowForceQuit, !current.isEmpty {
+            var delivered = false
+            for ref in current where await forceTerminate(ref) {
+                delivered = true
+            }
+            if delivered {
+                lastEscalation = .forceTerminate
+                if try await awaitAbsence(of: bundleIdentifier, running: running, timeout: remaining()) {
+                    return QuitOutcome(
+                        wasRunning: true, escalation: .forceTerminate, instancesSwept: total,
+                        detail: "quit via force_terminate (opt-in; \(total) instance(s) swept); observed gone")
+                }
+            }
+        }
+
+        // Give any remaining budget a final chance to observe absence (e.g. a
+        // rung whose handshake returned false but the app exited anyway).
+        if remaining() > 0, try await awaitAbsence(of: bundleIdentifier, running: running, timeout: remaining()) {
+            let via = lastEscalation.map { " via \($0.rawValue)" } ?? ""
+            return QuitOutcome(
+                wasRunning: true, escalation: lastEscalation, instancesSwept: total,
+                detail: "quit\(via) (\(total) instance(s) swept); observed gone")
+        }
+        throw InstallerError.quitTimedOut(app: bundleIdentifier, foundRunning: true)
     }
 
     /// Polls the `running` seam until no instance with the bundle id remains.

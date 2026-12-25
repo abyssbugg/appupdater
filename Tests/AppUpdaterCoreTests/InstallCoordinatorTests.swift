@@ -12,6 +12,7 @@
 //
 // Swift Testing only (XCTest discovery is broken on this toolchain).
 
+import CryptoKit
 import Foundation
 import Testing
 @testable import AppUpdaterCore
@@ -332,6 +333,48 @@ extension InstallCoordinatorTests {
         #expect((try? FileManager.default.contentsOfDirectory(atPath: stagingRoot.path))?.isEmpty ?? true)
     }
 
+    /// EdDSA-only Sparkle update: no SHA-256, signature verifies over the
+    /// staged zip, the verifySha256 step records the EdDSA proof, and the
+    /// swap still succeeds on unsigned-to-unsigned fixtures.
+    @Test func eddsaOnlySparkleUpdateAppliesAndRecordsVerification() async throws {
+        _ = try makeVictim()
+        let next = try ApplyFixture.makeApp(
+            in: root.appendingPathComponent("artifact-src-eddsa", isDirectory: true),
+            name: "Victim", bundleID: victimBundleID,
+            shortVersion: "2.0", bundleVersion: "20")
+        let zipURL = root.appendingPathComponent("victim-2.0-eddsa.zip")
+        try ApplyFixture.makeZip(of: next, at: zipURL)
+        try serve(zipURL)
+        let bytes = try Data(contentsOf: zipURL)
+        let key = Curve25519.Signing.PrivateKey()
+        let signature = try key.signature(for: bytes).base64EncodedString()
+        let publicKey = key.publicKey.rawRepresentation.base64EncodedString()
+        let update = UpdateInfo(
+            source: .sparkle,
+            newestShortVersion: "2.0",
+            downloadURL: try servedURL(for: zipURL),
+            sha256Hex: nil,
+            edSignature: signature,
+            edPublicKey: publicKey,
+            confidence: .high)
+        let victim = InstalledApp(
+            bundleIdentifier: victimBundleID, name: "Victim",
+            path: victimPath.path, shortVersion: "1.0", bundleVersion: "10")
+        let plan = try InstallPlanner().plan(app: victim, update: update)
+        #expect(plan.steps.contains(.verifySha256))
+
+        let seams = Seams(openerCalls: LockedBox<[URL]>([]), disposed: LockedBox<[URL]>([]))
+        let outcome = await coordinator(seams).run(
+            plan, stagingRoot: stagingRoot, backupsRoot: backupsRoot, relaunchRequested: false)
+
+        #expect(outcome.abortedStep == nil)
+        #expect(outcome.receipts.allSatisfy { $0.succeeded })
+        let verify = try #require(outcome.receipts.first { $0.step == .verifySha256 })
+        #expect(verify.detail.contains("EdDSA"))
+        #expect(verify.detail.contains("computed sha256"))
+        #expect(try ApplyFixture.shortVersion(of: victimPath) == "2.0")
+    }
+
     /// cmux shape (live 2026-10-30): the release claims 2.0.1 but its bundle
     /// still declares 2.0. The swap is real and green; the post-scan receipt
     /// must SAY the installed version fell short of the claim.
@@ -554,7 +597,7 @@ extension InstallCoordinatorTests {
         // Same check on the staging tree: the workspace was removed either way.
         let info = ApplyFixture.run("/usr/bin/hdiutil", ["info"])
         try #require(info.status == 0, "hdiutil info failed: \(info.stderr)")
-        #expect(info.stdout.contains(".dmgmount-") == false)
+        #expect(info.stdout.contains(stagingRoot.path) == false)
         #expect((try? FileManager.default.contentsOfDirectory(atPath: stagingRoot.path))?.isEmpty ?? true)
     }
 
@@ -913,7 +956,7 @@ extension InstallCoordinatorTests {
         // the dmg happy path).
         let info = ApplyFixture.run("/usr/bin/hdiutil", ["info"])
         try #require(info.status == 0, "hdiutil info failed: \(info.stderr)")
-        #expect(info.stdout.contains(".dmgmount-") == false)
+        #expect(info.stdout.contains(stagingRoot.path) == false)
         #expect((try? FileManager.default.contentsOfDirectory(atPath: stagingRoot.path))?.isEmpty ?? true)
     }
 }

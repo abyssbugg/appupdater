@@ -144,12 +144,28 @@ struct SparkleSourceTests {
     </rss>
     """#
 
+    private static let attributesAppcastXML = #"""
+    <?xml version="1.0" standalone="yes"?>
+    <rss xmlns:sparkle="http://www.sparkle-project.org/xml/sparkle/2008" version="2.0">
+      <channel>
+        <title>AttributesApp Updates</title>
+        <item>
+          <title>Version 3.0</title>
+          <pubDate>Mon, 27 Oct 2025 10:00:00 +0000</pubDate>
+          <enclosure url="https://example.com/files/Attributes-3.0.pkg" sparkle:version="3.0.0" sparkle:shortVersionString="3.0" sparkle:installationType="package" sparkle:edSignature="MEUCIQDAttrsSignature1234==" type="application/octet-stream" length="9000000"/>
+          <sparkle:phasedRolloutInterval>7</sparkle:phasedRolloutInterval>
+        </item>
+      </channel>
+    </rss>
+    """#
+
     private static let routes: [String: (status: Int, body: String)] = [
         RoutePath.main: (200, mainAppcastXML),
         RoutePath.fallback: (200, fallbackAppcastXML),
         RoutePath.older: (200, olderAppcastXML),
         RoutePath.channels: (200, channelsAppcastXML),
         "/v1/deltas.xml": (200, deltasAppcastXML),
+        "/v1/attributes.xml": (200, attributesAppcastXML),
     ]
 
     // MARK: - Hermetic transport
@@ -216,6 +232,23 @@ struct SparkleSourceTests {
     }
 
     // MARK: - Tests
+
+    @Test
+    func injectedSessionIsUsedForFeedFetch() async throws {
+        let before = RequestCounter.read()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AppcastStubURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let source = SparkleSource(session: session)
+
+        let info = try await source.fetchUpdateInfo(
+            for: makeApp(path: RoutePath.main, bundleVersion: "1.2.3"))
+
+        #expect(info != nil)
+        #expect(RequestCounter.read() > before)
+    }
+
 
     @Test
     func newestItemChosenVersusInstalledOneTwoThree() async throws {
@@ -295,6 +328,23 @@ struct SparkleSourceTests {
     }
 
     @Test
+    func sparkleSourceCarriesInstalledAppPublicKeyForEdDSAInstall() async throws {
+        let source = makeSource()
+        let key = String(repeating: "A", count: 43) + "="
+        var app = makeApp(path: RoutePath.main, bundleVersion: "1.2.3")
+        app.sparklePublicEDKey = key
+        let info = try await source.fetchUpdateInfo(for: app)
+        let update = try #require(info)
+        #expect(update.edPublicKey == key)
+        #expect(update.edSignature == "MEUCIQDExampleSignedArtifactValue1234==")
+        #expect(update.sha256Hex == nil)
+        // The planner accepts an EdDSA-only Sparkle claim (no SHA-256) when
+        // both the signature and the installed app's public key are present.
+        let plan = try InstallPlanner().plan(app: app, update: update)
+        #expect(plan.warnings.contains { $0.contains("EdDSA") })
+    }
+
+    @Test
     func absentSignatureMeansMediumConfidenceAndHonestDetail() async throws {
         let source = makeSource()
         let info = try await source.fetchUpdateInfo(
@@ -322,13 +372,19 @@ struct SparkleSourceTests {
     }
 
     @Test
-    func feedOlderThanInstalledReturnsNil() async throws {
+    func feedOlderThanInstalledReturnsNewestClaimForOracle() async throws {
         let source = makeSource()
         let info = try await source.fetchUpdateInfo(
             for: makeApp(path: RoutePath.older, bundleVersion: "2.0.1")
         )
 
-        #expect(info == nil)  // installed 2.0.1 beats feed max 1.9.0 — no bogus claim
+        // The source reports the newest admissible item; the oracle owns the
+        // strictly-greater gate, so installed 2.0.1 still yields no update.
+        let claim = try #require(info)
+        #expect(claim.newestShortVersion == "1.9.0")
+        let resolved = VersionOracle().resolve(
+            candidates: [claim], installedShortVersion: "2.0.1", installedBundleVersion: "2.0.1")
+        #expect(resolved == nil)
     }
 
     @Test
@@ -362,11 +418,14 @@ struct SparkleSourceTests {
         #expect(update.sourceDetail?.contains("channel: default") == true)
 
         // Exclusion probe: installed 2.5.0 — the tagged items (2.0 beta, 3.0 delta, 4.0 nightly)
-        // are all NEWER than the installed version. If any of them were admissible it would
-        // emerge here; correct behavior is nil (the only admissible item, 1.0.0, is not newer).
+        // are all NEWER than the installed version. The source still reports the only
+        // admissible default item (1.0.0); the oracle refuses it as not newer.
         let admissibleProbe = try await source.fetchUpdateInfo(
             for: makeApp(path: RoutePath.channels, bundleVersion: "2.5.0"))
-        #expect(admissibleProbe == nil)
+        let probe = try #require(admissibleProbe)
+        #expect(probe.newestBundleVersion == "1.0.0")
+        #expect(VersionOracle().resolve(
+            candidates: [probe], installedShortVersion: "2.5.0", installedBundleVersion: "2.5.0") == nil)
     }
 
     @Test
@@ -517,5 +576,45 @@ struct SparkleSourceTests {
         let encoded = try JSONEncoder().encode(info)
         let back = try JSONDecoder().decode(UpdateInfo.self, from: encoded)
         #expect(back.sparkleDeltas == info.sparkleDeltas)
+    }
+
+    // MARK: - Per-app channel override (T17)
+
+    @Test
+    func channelOverrideAdmitsSelectedChannelWithoutAppDeclaration() async throws {
+        let source = SparkleSource(
+            urlProtocolClasses: [AppcastStubURLProtocol.self],
+            channelOverrides: ["com.example.app": "nightly"])
+        let info = try await source.fetchUpdateInfo(
+            for: makeApp(path: RoutePath.channels, bundleVersion: "0.9.0"))
+        let update = try #require(info)
+        #expect(update.newestBundleVersion == "4.0.0")
+        #expect(update.downloadURL?.absoluteString == "https://example.com/files/Channel-4.0n.zip")
+        #expect(update.sourceDetail?.contains("channel override: nightly") == true)
+        #expect(update.sourceDetail?.contains("channel: nightly") == true)
+    }
+
+    @Test
+    func phasedRolloutAndInstallationTypeAreParsedAndSurfaced() async throws {
+        let source = makeSource()
+        let info = try await source.fetchUpdateInfo(
+            for: makeApp(path: "/v1/attributes.xml", bundleVersion: "2.0.0"))
+        let update = try #require(info)
+        #expect(update.sparklePhasedRolloutInterval == 7)
+        #expect(update.sparkleInstallationType == "package")
+        #expect(update.sourceDetail?.contains("phased rollout: 7 day(s)") == true)
+        #expect(update.sourceDetail?.contains("installation type: package") == true)
+    }
+
+    @Test
+    func emptyChannelOverrideFallsBackToAppDeclaration() async throws {
+        let source = SparkleSource(
+            urlProtocolClasses: [AppcastStubURLProtocol.self],
+            channelOverrides: ["com.example.app": "   "])
+        let info = try await source.fetchUpdateInfo(
+            for: makeApp(path: RoutePath.channels, bundleVersion: "2.5.0", suDefaultChannel: "delta"))
+        let update = try #require(info)
+        #expect(update.newestBundleVersion == "3.0.0")
+        #expect(update.sourceDetail?.contains("channel override") == false)
     }
 }

@@ -9,8 +9,12 @@ struct ScheduleSettingsView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var draftMinutes = 240
-    @State private var draftSkipOnBattery = true
+    @State private var draftPauseChecksOnBattery = false
     @State private var draftCatchUp = true
+    @State private var draftDeferOffline = false
+    @State private var draftWindowEnabled = false
+    @State private var draftWindowStart = ScheduleSettingsView.date(minutes: 9 * 60)
+    @State private var draftWindowEnd = ScheduleSettingsView.date(minutes: 17 * 60)
 
     /// Picker choices keep the interval floor (15 min) and the explicit
     /// off state (0) honest — no value the engine would silently rewrite.
@@ -34,8 +38,19 @@ struct ScheduleSettingsView: View {
                             Text(choice.label).tag(choice.minutes)
                         }
                     }
-                    Toggle("Skip while on battery power", isOn: $draftSkipOnBattery)
+                    Toggle("Pause scheduled checks while on battery power", isOn: $draftPauseChecksOnBattery)
                     Toggle("Catch up a missed check on wake", isOn: $draftCatchUp)
+                    Toggle("Defer checks while offline", isOn: $draftDeferOffline)
+                    Toggle("Only check during an active window", isOn: $draftWindowEnabled)
+                    if draftWindowEnabled {
+                        DatePicker("Start", selection: $draftWindowStart, displayedComponents: .hourAndMinute)
+                        DatePicker("End", selection: $draftWindowEnd, displayedComponents: .hourAndMinute)
+                        if !windowIsValid {
+                            Text("End must be after start — an invalid window is treated as no restriction.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 }
 
                 Section("Notifications") {
@@ -57,15 +72,15 @@ struct ScheduleSettingsView: View {
                 }
 
                 Section("Display") {
-                    Picker("Show in", selection: Binding(
-                        get: { appState.displaySettings.showInDock },
-                        set: { appState.setDisplayMode(showInDock: $0) })) {
-                        Text("Menu Bar").tag(false)
-                        Text("Menu Bar + Dock").tag(true)
+                    Picker("Display mode", selection: Binding(
+                        get: { appState.displaySettings.mode },
+                        set: { appState.setDisplayMode($0) })) {
+                        ForEach(DisplayMode.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
-                    Text("Changing this applies on the next launch: AppUpdater is a menu-bar app, "
-                        + "and the Dock icon — which carries the pending-updates badge — appears or "
-                        + "disappears when AppUpdater is relaunched.")
+                    Text("Changes apply immediately. The Dock icon carries the pending-updates badge; "
+                        + "the menu bar extra shows the pending count and quick actions.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     if let failure = appState.displayError {
@@ -99,7 +114,10 @@ struct ScheduleSettingsView: View {
                 }
 
                 Section {
-                    Text("Automatic checks surface updates only — nothing is ever applied by itself (the owner-run CLI boundary). Scheduled checks notify only about newly pending apps; the first check after launch sets a quiet baseline.")
+                    Text("Automatic checks surface updates; AppUpdater never auto-applies unless you "
+                        + "explicitly enable Auto-Apply for an app (Settings → Auto-Apply…; user-space "
+                        + "updates only, PKG never auto-applied). Scheduled checks notify only about "
+                        + "newly pending apps; the first check after launch sets a quiet baseline.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -115,13 +133,20 @@ struct ScheduleSettingsView: View {
                         await appState.applyPolicy(
                             SchedulePolicy(
                                 intervalMinutes: draftMinutes,
-                                skipOnBattery: draftSkipOnBattery,
-                                onWakeCatchUp: draftCatchUp))
+                                skipOnBattery: appState.schedule.policy.skipOnBattery,
+                                pauseChecksOnBattery: draftPauseChecksOnBattery,
+                                onWakeCatchUp: draftCatchUp,
+                                deferWhenOffline: draftDeferOffline,
+                                activeWindowStartMinute: draftWindowEnabled ? startMinutes : nil,
+                                activeWindowEndMinute: draftWindowEnabled ? endMinutes : nil,
+                                cadence: nil,
+                                timeOfDayMinutes: nil))
                     }
                     onClose()
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
+                .disabled(!windowIsValid)
             }
             .padding(12)
         }
@@ -161,7 +186,37 @@ struct ScheduleSettingsView: View {
                 .min(by: { abs($0.minutes - loaded) < abs($1.minutes - loaded) })?
                 .minutes ?? 240
         }
-        draftSkipOnBattery = policy.skipOnBattery
+        draftPauseChecksOnBattery = policy.pauseChecksOnBattery
         draftCatchUp = policy.onWakeCatchUp
+        draftDeferOffline = policy.deferWhenOffline
+        if let start = policy.activeWindowStartMinute,
+           let end = policy.activeWindowEndMinute,
+           (0...1_439).contains(start), (0...1_439).contains(end), start < end {
+            draftWindowEnabled = true
+            draftWindowStart = Self.date(minutes: start)
+            draftWindowEnd = Self.date(minutes: end)
+        } else {
+            draftWindowEnabled = false
+            draftWindowStart = Self.date(minutes: 9 * 60)
+            draftWindowEnd = Self.date(minutes: 17 * 60)
+        }
+    }
+
+    private var startMinutes: Int { Self.minutes(from: draftWindowStart) }
+    private var endMinutes: Int { Self.minutes(from: draftWindowEnd) }
+    private var windowIsValid: Bool {
+        !draftWindowEnabled || startMinutes < endMinutes
+    }
+
+    static func date(minutes: Int) -> Date {
+        var components = DateComponents()
+        components.hour = minutes / 60
+        components.minute = minutes % 60
+        return Calendar.current.date(from: components) ?? Date()
+    }
+
+    static func minutes(from date: Date) -> Int {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
     }
 }

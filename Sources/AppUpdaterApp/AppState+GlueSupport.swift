@@ -159,20 +159,55 @@ extension AppState {
     /// pipeline, then the remaining tiers.
     func checkSources() async -> [any UpdateSource] {
         var sources: [any UpdateSource] = []
-        let revalidated = await caskIndexStore.ensureLoaded()
-        var indexUsable = revalidated
-        if !indexUsable {
-            indexUsable = await caskIndexStore.isLoaded
+        await loadHomebrewPackages()
+        if let snapshot = homebrewSnapshot {
+            sources.append(HomebrewInstalledSource(snapshot: snapshot))
         }
-        if indexUsable {
+        let cached = await caskIndexStore.loadCachedRecords()
+        if cached {
+            caskIndexRefreshedAt = await caskIndexStore.lastRefreshAt
             sources.append(CaskIndexSource(store: caskIndexStore))
+            Task { [store = caskIndexStore] in
+                _ = await store.ensureLoaded()
+            }
         } else {
-            sources.append(CaskSource(session: proxySession.session))
+            let revalidated = await caskIndexStore.ensureLoaded()
+            var indexUsable = revalidated
+            if !indexUsable {
+                indexUsable = await caskIndexStore.isLoaded
+            }
+            caskIndexRefreshedAt = await caskIndexStore.lastRefreshAt
+            if indexUsable {
+                sources.append(CaskIndexSource(store: caskIndexStore))
+            } else {
+                sources.append(CaskSource(session: proxySession.session))
+            }
         }
-        sources.append(SparkleSource())
-        sources.append(MASSource(session: proxySession.session))
-        sources.append(GithubSource(directory: appSupportDirectory, session: proxySession.session))
-        sources.append(ElectronSource())
+        sources.append(SparkleSource(session: proxySession.session, channelOverrides: channelOverrides))
+        if preferences.enableMASUpdates {
+            sources.append(MASSource(session: proxySession.session))
+        }
+        if preferences.enableGitHubUpdates {
+            let tokenProvider: @Sendable () -> String? = { [store = githubTokenStore] in
+                (try? store.load()) ?? nil
+            }
+            sources.append(GithubSource(
+                directory: appSupportDirectory,
+                session: proxySession.session,
+                tokenProvider: tokenProvider,
+                pageFirst: true))
+        }
+        sources.append(VendorAPISource(session: proxySession.session))
+        if preferences.enableElectronUpdates {
+            sources.append(ElectronSource(session: proxySession.session))
+        }
+        if let url = URL(string: preferences.communityFeedURL),
+           url.scheme?.lowercased() == "https" {
+            sources.append(CommunityVersionSource(
+                feedURL: url,
+                session: proxySession.session,
+                cache: communityCache))
+        }
         return sources
     }
 
@@ -190,7 +225,7 @@ extension AppState {
     /// resolution — an unloaded store would report a false ".none → no-cask"
     /// refusal with a certainty it does not have). A catalog that cannot
     /// load is a FLOW failure, never a fabricated gate refusal.
-    func performAdoptFlow(row: AppRow) async -> AdoptFlowResult {
+    func performAdoptFlow(row: AppRow, force: Bool = false) async -> AdoptFlowResult {
         let catalogLoaded = await caskIndexStore.ensureLoaded()
         guard catalogLoaded, await caskIndexStore.isLoaded else {
             let storeError = await caskIndexStore.lastError
@@ -198,7 +233,7 @@ extension AppState {
                 "cask catalog unavailable — the adoption gate refuses to judge "
                     + "\(row.app.name) without it" + (storeError.map { " (\($0))" } ?? ""))
         }
-        return .decision(await adoptDecision(for: row, resolver: .store(caskIndexStore)))
+        return .decision(await adoptDecision(for: row, resolver: .store(caskIndexStore), force: force))
     }
 
     // MARK: Vendor watch (bulk; thin class-body publisher)
@@ -277,4 +312,94 @@ extension AppState {
     func removeRulePackChecked(sourceFile: String) throws {
         try rulePackStore.remove(sourceFile: sourceFile)
     }
+
+    /// MAS→Homebrew adoption for a Store row (glue-wiring completion):
+    /// runs the engine's adopt gate and publishes the verbatim decision.
+    /// An eligible decision's OWNER-RUN command rides the SAME pasteboard +
+    /// display surface as the staged-PKG command (``lastInstallCommand``).
+    /// AppUpdater never executes brew; force is not offered from a click.
+    /// (Thin wrapper; the flow bulk lives in AppState+GlueSupport.swift.)
+    func requestAdopt(bundleID: String, force: Bool = false) async {
+        guard adoptInFlightBundleID == nil else { return }
+        guard let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) else {
+            return
+        }
+        adoptInFlightBundleID = bundleID
+        defer { adoptInFlightBundleID = nil }
+        // A fresh attempt clears the previous decision/error for this row —
+        // the card shows the CURRENT truth, never a stale receipt.
+        lastAdoptDecision = nil
+        lastAdoptDecisionBundleID = bundleID
+        lastAdoptError = nil
+        switch await performAdoptFlow(row: row, force: force) {
+        case .catalogFailure(let text):
+            lastAdoptError = text
+        case .decision(let decision):
+            lastAdoptDecision = decision
+            if let command = decision.stagedCommand {
+                lastInstallCommand = command
+                lastInstallBundleID = bundleID
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(command, forType: .string)
+            }
+        }
+    }
+
+    /// VENDOR-INSTALLER BRANCH watch (thin wrapper; the poll bulk lives in
+    /// AppState+GlueSupport.swift — observational only, LOCKED decision 13).
+    func requestVendorWatch() async {
+        guard !vendorWatchInFlight else { return }
+        guard let staging = lastInstallOutcome?.vendorFlow?.staging else { return }
+        vendorWatchInFlight = true
+        defer { vendorWatchInFlight = false }
+        vendorWatchStatus = "Watching \(staging.expectedInstallDirectory) for "
+            + "\(staging.expectedAppBundleName)…"
+        vendorWatchStatus = await runVendorWatchPoll(target: staging.watch, label: staging.expectedAppBundleName)
+    }
+
+    /// Menu "View Details": open the window with this row preselected.
+    func showDetails(bundleID: String) {
+        if let row = list.rows.first(where: { $0.app.bundleIdentifier == bundleID }) {
+            list.select(row.id)
+        }
+    }
+
+    /// Rule-pack surface (thin wrappers; bulk in AppState+GlueSupport.swift).
+    /// A store that cannot be read surfaces its clean-text error — never a
+    /// fake-empty list; a refused pack or a failed persistence applies ZERO
+    /// rules and says so verbatim.
+    func reloadRulePacks() {
+        do {
+            rulePacks = try readRulePacks()
+            rulePacksError = nil
+        } catch {
+            rulePacks = []
+            rulePacksError = "\(error)"
+        }
+    }
+
+    func importRulePack(at url: URL) async {
+        rulePackImportNote = nil
+        switch await importRulePackChecked(at: url) {
+        case .imported(let note):
+            reloadRulePacks()
+            rulePackImportNote = note
+            rulePacksError = nil
+        case .failed(let text):
+            rulePacksError = text
+        }
+    }
+
+    func removeRulePack(sourceFile: String) {
+        rulePackImportNote = nil
+        do {
+            try removeRulePackChecked(sourceFile: sourceFile)
+            reloadRulePacks()
+            rulePacksError = nil
+        } catch {
+            rulePacksError = "\(error)"
+        }
+    }
+
 }

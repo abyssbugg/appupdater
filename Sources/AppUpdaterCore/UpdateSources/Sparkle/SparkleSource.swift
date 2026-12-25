@@ -27,10 +27,10 @@ import Foundation
 ///   the default channel for selection and their true channel is restored on the winner (so the
 ///   `sourceDetail` channel report stays honest). With NO declaration the items pass through
 ///   unchanged, keeping the pre-channels behavior byte-for-byte.
-/// - **No-updater-than-installed ⇒ nil**: if the newest admissible item is not strictly newer
-///   than the app's installed `bundleVersion`, this returns nil. When the app has no installed
-///   version info, the newest-looking item is reported anyway (the install side shows "What's new
-///   / choose to update" from an unknown base) — a per-lane decision documented for merge review.
+/// - **Newest admissible item is always returned**: the source reports the newest admissible
+///   item even when it is equal to or older than the installed version; `VersionOracle` owns
+///   the strictly-greater gate (including build-only updates and current attribution). Returning
+///   nil for "no newer item" made every current Sparkle-only app read "unknown".
 /// - **EdDSA boundary**: real Ed25519 verification belongs to the INSTALLER phase (it must check
 ///   the signature against the vendor's `SUPublicEDKey`). Here we only surface whether the chosen
 ///   item CARRIES a signature-like string, and embed the signature in `sourceDetail`. Confidence is
@@ -44,15 +44,31 @@ public struct SparkleSource: UpdateSource {
     public static let userAgent = "AppUpdater/0.1 (macOS)"
 
     private let injectedURLProtocolClasses: [AnyClass]?
+    private let injectedSession: URLSession?
+    /// Per-app channel overrides (bundle id → channel). Empty = use the app's
+    /// own SUDefaultChannel declaration (the pre-override behavior).
+    public let channelOverrides: [String: String]
 
     public init() {
         injectedURLProtocolClasses = nil
+        injectedSession = nil
+        channelOverrides = [:]
+    }
+
+    /// Production proxy seam: use the app's adopted URLSession (configured
+    /// from ProxySettings) instead of creating an ephemeral session per fetch.
+    public init(session: URLSession, channelOverrides: [String: String] = [:]) {
+        injectedURLProtocolClasses = nil
+        injectedSession = session
+        self.channelOverrides = channelOverrides
     }
 
     /// Test/hermetic seam: URLProtocol classes injected into the session configuration so suite
     /// fixtures answer requests locally. Not used by production call sites (`SparkleSource()`).
-    init(urlProtocolClasses: [AnyClass]) {
+    init(urlProtocolClasses: [AnyClass], channelOverrides: [String: String] = [:]) {
         injectedURLProtocolClasses = urlProtocolClasses
+        injectedSession = nil
+        self.channelOverrides = channelOverrides
     }
 
     public static var kind: SourceKind { .sparkle }
@@ -68,15 +84,23 @@ public struct SparkleSource: UpdateSource {
         var request = URLRequest(url: feedURL)
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
 
-        let configuration = URLSessionConfiguration.ephemeral
-        if let injected = injectedURLProtocolClasses {
-            configuration.protocolClasses = injected
+        let session: URLSession
+        let ownsSession: Bool
+        if let injectedSession {
+            session = injectedSession
+            ownsSession = false
         } else {
-            // Default, conservative fetch posture (no shared caches between apps being checked).
-            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+            let configuration = URLSessionConfiguration.ephemeral
+            if let injected = injectedURLProtocolClasses {
+                configuration.protocolClasses = injected
+            } else {
+                // Default, conservative fetch posture (no shared caches between apps being checked).
+                configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+            }
+            session = URLSession(configuration: configuration)
+            ownsSession = true
         }
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
+        defer { if ownsSession { session.finishTasksAndInvalidate() } }
 
         // HTTPS floor across REDIRECTS (LOCKED decision 6, audit F4
         // 2026-11-29): the downloader's delegate refuses non-https hops — a
@@ -88,10 +112,14 @@ public struct SparkleSource: UpdateSource {
         }
 
         let parsed = AppcastParser.parse(data: data)
+        let overrideRaw = channelOverrides[app.bundleIdentifier]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let overrideChannel = (overrideRaw?.isEmpty == false) ? overrideRaw : nil
+        let effectiveChannel = overrideChannel ?? app.suDefaultChannel
         let chosen = Self.selectAdmissible(
             parsed.items,
-            declaredChannel: app.suDefaultChannel,
-            installedBundleVersion: app.bundleVersion
+            declaredChannel: effectiveChannel,
+            installedBundleVersion: nil
         )
         guard let selected = chosen else {
             return nil
@@ -105,6 +133,9 @@ public struct SparkleSource: UpdateSource {
         var detailParts: [String] = []
         if let signature, carriesSignature {
             detailParts.append("EdDSA signature present (verify against the feed's public key at install): \(signature)")
+            if app.sparklePublicEDKey == nil {
+                detailParts.append("no SUPublicEDKey in the installed app — signature cannot be verified")
+            }
         } else if let signature {
             detailParts.append("edSignature attribute present but malformed: \(signature)")
         } else {
@@ -112,6 +143,15 @@ public struct SparkleSource: UpdateSource {
         }
         if selected.criticalUpdate {
             detailParts.append("critical")
+        }
+        if let phased = selected.phasedRolloutInterval {
+            detailParts.append("phased rollout: \(phased) day(s)")
+        }
+        if let installationType = selected.installationType {
+            detailParts.append("installation type: \(installationType)")
+        }
+        if let overrideChannel {
+            detailParts.append("channel override: \(overrideChannel)")
         }
         detailParts.append("channel: \(selected.channel ?? "default")")
         // Deltas are an information-only surface: v1 installs the full enclosure, never a
@@ -130,14 +170,24 @@ public struct SparkleSource: UpdateSource {
             newestBundleVersion: selected.sparkleVersion,
             downloadURL: selected.enclosureURL,
             sha256Hex: nil,  // Sparkle authenticates with EdDSA, not sha256
+            edSignature: selected.edSignature,
+            edPublicKey: app.sparklePublicEDKey,
             minimumSystemVersion: selected.minimumSystemVersion,
             releaseDate: selected.pubDate,
             releaseNotes: selected.releaseNotes,
+            releaseNotesURL: selected.releaseNotes.flatMap { raw -> URL? in
+                guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https" else { return nil }
+                return url
+            },
+            isPrerelease: selected.channel != nil,
             confidence: carriesSignature ? .high : .medium,
             sourceDetail: detailParts.joined(separator: "; "),
             // nil (not []) when the item carries no deltas: absence stays nil across the
             // Codable round-trip, matching pre-delta payloads.
-            sparkleDeltas: deltas.isEmpty ? nil : deltas
+            sparkleDeltas: deltas.isEmpty ? nil : deltas,
+            sparklePhasedRolloutInterval: selected.phasedRolloutInterval,
+            sparkleInstallationType: selected.installationType
         )
     }
 

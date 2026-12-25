@@ -130,6 +130,26 @@ import Testing
         #expect(plan.warnings.contains { $0.contains("Mac App Store") && $0.contains("entitlements") })
     }
 
+    @Test func installabilityMatchesPlannerVerdict() {
+        let ok = update(url: "https://example.com/Victim.dmg")
+        #expect(InstallPlanner.installability(app: app(), update: ok) == .installable)
+
+        let noProof = update(url: "https://example.com/Victim.dmg", sha: nil)
+        guard case .refused(let reason) = InstallPlanner.installability(app: app(), update: noProof) else {
+            Issue.record("expected refused")
+            return
+        }
+        #expect(reason.contains("sha256"))
+
+        let edOnly = UpdateInfo(
+            source: .sparkle, newestShortVersion: "2.0",
+            downloadURL: URL(string: "https://example.com/Victim.zip"),
+            sha256Hex: nil,
+            edSignature: String(repeating: "A", count: 88),
+            edPublicKey: String(repeating: "B", count: 44))
+        #expect(InstallPlanner.installability(app: app(), update: edOnly) == .installable)
+    }
+
     @Test func lowConfidenceGetWarningHighGetNone() throws {
         let low = try planner.plan(app: app(), update: update(url: "https://example.com/victim.dmg", confidence: .low))
         #expect(low.warnings.contains { $0.contains("confidence is LOW") })

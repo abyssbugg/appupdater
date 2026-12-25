@@ -45,7 +45,12 @@ public enum AppSwapper {
     /// Atomically swaps `staged` into `originalPath` (JMSUPlainInstaller semantics,
     /// divergences documented in the file header). Throws before the first rename
     /// leaves both apps untouched; a move-in failure rolls the old app back.
-    public static func swap(staged bundle: DeployedBundle, into originalPath: String) async throws -> SwapResult {
+    public static func swap(
+        staged bundle: DeployedBundle,
+        into originalPath: String,
+        signatureProbe: CodeSignatureProbe = .live,
+        gatekeeperProbe: GatekeeperProbe = .live
+    ) async throws -> SwapResult {
         let stagedAppURL = bundle.stagedAppURL
         let oldAppURL = URL(fileURLWithPath: originalPath)
         let fm = FileManager.default
@@ -88,6 +93,39 @@ public enum AppSwapper {
         guard oldID == newID else {
             throw InstallerError.swapFailed(
                 reason: "bundle identifier changed from \(oldID) to \(newID) — refusing identity hijack")
+        }
+
+        // STEP 2a — code-signature identity match (T9): the staged bundle must
+        // carry the same team ID / designated requirement as the installed app,
+        // and its signature must validate over the bytes on disk. Refusal
+        // happens BEFORE any rename, so nothing on disk moves.
+        let installedSignature = signatureProbe.probe(appBundleURL: oldAppURL)
+        let stagedSignature = signatureProbe.probe(appBundleURL: stagedAppURL)
+        let signatureVerdict = CodeSignatureVerifier.verify(
+            installed: installedSignature, staged: stagedSignature)
+        let signatureDetail: String
+        switch signatureVerdict {
+        case .mismatch(let reason):
+            throw InstallerError.swapFailed(
+                reason: "code signature verification failed: \(reason)")
+        case .match(let detail):
+            signatureDetail = detail
+        }
+
+        // STEP 2a-bis — Gatekeeper pre-assessment (Updatest parity): assess both
+        // bundles before any rename. The no-downgrade policy refuses a staged
+        // app that Gatekeeper rejects while the installed app is accepted.
+        async let installedGate = gatekeeperProbe.assess(appURL: oldAppURL)
+        async let stagedGate = gatekeeperProbe.assess(appURL: stagedAppURL)
+        let gatekeeperVerdict = GatekeeperPolicy.verify(
+            installed: await installedGate, staged: await stagedGate)
+        let gatekeeperDetail: String
+        switch gatekeeperVerdict {
+        case .mismatch(let reason):
+            throw InstallerError.swapFailed(
+                reason: "Gatekeeper pre-assessment failed: \(reason)")
+        case .match(let detail):
+            gatekeeperDetail = detail
         }
 
         // STEP 2b — unquarantine, probe-first (divergence #2). Only the NEW app.
@@ -169,7 +207,10 @@ public enum AppSwapper {
         // post-scan step, so the swap returns no version surface.
         _ = IdentityProbe.string(for: ["CFBundleShortVersionString"], in: installedInfo)
 
-        return SwapResult(oldAppMovedTo: oldMovedToPath)
+        return SwapResult(
+            oldAppMovedTo: oldMovedToPath,
+            signatureDetail: signatureDetail,
+            gatekeeperDetail: gatekeeperDetail)
     }
 
     /// Inline plist reading that mirrors Scan's InfoProbe (PropertyListSerialization,

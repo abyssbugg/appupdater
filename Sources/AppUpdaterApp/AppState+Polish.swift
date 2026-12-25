@@ -57,7 +57,8 @@ extension AppState {
         // and the app dies silently right after launch (found live).
         _ = NSApplication.shared
         NSApp.setActivationPolicy(settings.showInDock ? .regular : .accessory)
-        NSApp.dockTile.badgeLabel = nil
+        applyAppearance()
+        updateDockBadge()
     }
 
     /// Arms the one-shot rows observer (re-armed inside the handler —
@@ -81,8 +82,11 @@ extension AppState {
     /// The badge IS the pending count, only with dock presence. Zero pending
     /// = no badge (never a fake "0" — the MenuData counts contract).
     func updateDockBadge() {
-        guard launchShowInDock else { return }
-        let pending = list.rows.filter { $0.updateAvailable }.count
+        guard launchShowInDock, preferences.showDockBadge else {
+            NSApp.dockTile.badgeLabel = nil
+            return
+        }
+        let pending = pendingUpdateCount
         NSApp.dockTile.badgeLabel = pending > 0 ? String(pending) : nil
     }
 }
@@ -102,13 +106,33 @@ extension AppState {
         }
     }
 
+    /// Shows the welcome tour on demand (Settings → General → Show Welcome Tour).
+    func showWelcomeTourNow() {
+        if let window = welcomeWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            presentWelcomeTourWindow()
+        }
+    }
+
     /// Creates the one-page window. Guarded: one tour window per process.
     private func presentWelcomeTourWindow() {
         guard welcomeWindow == nil else { return }
         let hosting = NSHostingController(
-            rootView: WelcomeTourView(onGetStarted: { [weak self] in
-                self?.welcomeTourGetStarted()
-            }))
+            rootView: WelcomeTourView(
+                onGetStarted: { [weak self] in
+                    self?.welcomeTourGetStarted()
+                },
+                onOpenAppManagement: { [weak self] in
+                    self?.openAppManagementSettings()
+                },
+                onMarkAppManagementEnabled: { [weak self] in
+                    guard let self else { return }
+                    self.preferences.hasAppManagementPermission = true
+                    self.persistPreferences()
+                    self.lastActionMessage = "App Management permission marked as enabled."
+                }))
         let window = NSWindow(contentViewController: hosting)
         window.title = "Welcome to AppUpdater"
         window.styleMask = [.titled, .closable]

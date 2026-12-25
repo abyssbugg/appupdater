@@ -2,61 +2,146 @@ import SwiftUI
 import AppKit
 import AppUpdaterCore
 
-/// Updatest's two toolbar tabs. "Ignored" lives in the Filter menu.
-enum MainTab: Hashable {
-    case updates
-    case installed
-}
-
-/// Main window — Updatest layout: centered tab capsule + search in the
-/// toolbar, app list on the left, details on the right, status footer.
+/// Main window — Updatest layout: narrow left icon rail, table-style app list
+/// with Installed / Available / Source columns, Updatest-style detail pane,
+/// and the bottom status bar.
 struct MainWindowView: View {
     @EnvironmentObject private var appState: AppState
-    // Glue-wiring: security/brew/proxy panels' model; re-injected into the
-    // detail column (same pattern the old inspector needed).
     @EnvironmentObject private var glue: GluePanelsModel
 
     @State private var sheet: SettingsSheet?
     @State private var errorDismissed = false
+    @State private var visibleActionMessage: String?
     @State private var isRefreshing = false
-    @State private var sourceFilter: SourceFilter = .all
-    @State private var compactRows = false
+    @State private var sidebarSelection: SidebarItem = .apps
+    @State private var selectedCategory: AppCategory = .all
+    @State private var showDetail = true
     @State private var didApplyLaunchDefaults = false
-    /// When THIS window's own check last finished — `list.refresh()` stamps
-    /// neither `checkedAt` nor the schedule state, so without it the footer
-    /// showed the previous scheduled fire after a fresh check (live finding).
     @State private var lastWindowCheckAt: Date?
-    @State private var searchExpanded = false
-    @FocusState private var searchFocused: Bool
 
     private var list: ListViewModel { appState.list }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            NavigationSplitView(columnVisibility: .constant(.all)) {
-                AppListPane(sourceFilter: $sourceFilter, compact: $compactRows, onRefresh: refreshNow)
-                    .background(Color(nsColor: .textBackgroundColor))
-                    .overlay(alignment: .top) { errorBanner }
-                    .toolbar(removing: .sidebarToggle)
-                    // OUTERMOST on purpose: wrapped inside other modifiers it
-                    // was ignored live (column came out ~270pt, rows wrapped).
-                    .navigationSplitViewColumnWidth(min: 400, ideal: 560, max: 760)
-            } detail: {
-                AppDetailPane(row: selectedRow)
-                    .environmentObject(appState)
-                    .environmentObject(glue)
-                    .background(Color(nsColor: .textBackgroundColor))
-            }
-            footer
+    private var windowTitle: String {
+        switch sidebarSelection {
+        case .apps: return "Apps"
+        case .packages: return "Packages"
+        case .system: return "System"
+        case .search: return ""
         }
-        .toolbar { toolbarContent }
-        .navigationTitle("")
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            UpdatestSidebar(selection: $sidebarSelection)
+            Rectangle()
+                .fill(UpdatestTheme.divider)
+                .frame(width: 1)
+            content
+        }
+        .background(UpdatestTheme.listBackground)
+        .overlay(alignment: .top) { actionMessageBanner }
+        .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $sheet) { which in sheetContent(which) }
+        .confirmationDialog(
+            appState.pendingTerminalAction?.title ?? "Update via Terminal?",
+            isPresented: Binding(
+                get: { appState.pendingTerminalAction != nil },
+                set: { if !$0 { appState.pendingTerminalAction = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let action = appState.pendingTerminalAction {
+                Button("Run in Terminal") {
+                    appState.runInTerminal(action.command, bundleID: action.bundleID)
+                    appState.pendingTerminalAction = nil
+                }
+                Button("Copy Command") {
+                    appState.stageCommand(action.command, bundleID: action.bundleID)
+                    appState.pendingTerminalAction = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { appState.pendingTerminalAction = nil }
+        } message: {
+            if let action = appState.pendingTerminalAction {
+                Text(action.message)
+            }
+        }
+        .onChange(of: appState.requestedSettingsSheet) { _, requested in
+            guard let requested else { return }
+            sheet = requested
+            appState.requestedSettingsSheet = nil
+        }
+        .onChange(of: appState.requestedSidebar) { _, _ in
+            applyRequestedSidebar()
+        }
+        .onChange(of: sidebarSelection) { _, new in
+            appState.updateNavigation { $0.selectedTab = new.rawValue }
+        }
+        .onChange(of: selectedCategory) { _, new in
+            appState.updateNavigation { $0.appsCategory = new.rawValue }
+        }
+        .onChange(of: showDetail) { _, new in
+            appState.updateNavigation { $0.showDetail = new }
+        }
+        .onChange(of: list.sort) { _, new in
+            appState.updateNavigation { $0.appsSort = Self.persistedSortName(new) }
+        }
+        .onChange(of: list.filter) { _, new in
+            appState.updateNavigation { $0.appsFilter = Self.persistedFilterName(new) }
+        }
+        .onChange(of: list.query) { _, new in
+            appState.updateNavigation { $0.appsQuery = new }
+        }
+        .onChange(of: list.selection) { _, new in
+            appState.updateNavigation { $0.selectedAppID = new }
+        }
         .onChange(of: list.lastError) { _, _ in errorDismissed = false }
-        // A dismissed banner must not suppress FUTURE refusals.
         .onChange(of: appState.actionError) { _, _ in errorDismissed = false }
+        .onChange(of: appState.lastActionMessage) { _, message in
+            guard let message, !message.isEmpty else { return }
+            visibleActionMessage = message
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if visibleActionMessage == message { visibleActionMessage = nil }
+            }
+        }
         .onAppear(perform: applyLaunchDefaults)
-        .frame(minWidth: 940, minHeight: 560)
+        .preferredColorScheme(.dark)
+        .navigationTitle(windowTitle)
+        .frame(minWidth: 1100, minHeight: 600)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch sidebarSelection {
+        case .apps:
+            HStack(spacing: 0) {
+                AppListPane(
+                    category: $selectedCategory,
+                    isRefreshing: isRefreshing,
+                    lastWindowCheckAt: lastWindowCheckAt,
+                    onRefresh: refreshNow,
+                    showDetail: $showDetail)
+                    .background(UpdatestTheme.listBackground)
+                    .overlay(alignment: .top) { errorBanner }
+                if showDetail {
+                    Rectangle()
+                        .fill(UpdatestTheme.divider)
+                        .frame(width: 1)
+                    AppDetailPane(row: selectedRow)
+                        .environmentObject(appState)
+                        .environmentObject(glue)
+                        .frame(width: UpdatestTheme.detailWidth)
+                        .background(UpdatestTheme.detailBackground)
+                }
+            }
+        case .packages:
+            PackagesView(showDetail: $showDetail)
+                .environmentObject(glue)
+        case .system:
+            SystemUpdatesView(showDetail: $showDetail)
+        case .search:
+            UpdatestSearchPane(selection: $sidebarSelection, showDetail: $showDetail)
+        }
     }
 
     private var selectedRow: AppRow? {
@@ -66,150 +151,88 @@ struct MainWindowView: View {
     private func applyLaunchDefaults() {
         if !didApplyLaunchDefaults {
             didApplyLaunchDefaults = true
-            // Updatest opens on the Updates tab, updates-first ordering. The
-            // user's own choices win the moment they change them.
-            if list.sort == .name, list.query.isEmpty { list.setSort(.updateFirst) }
-            if list.filter == .all { list.setFilter(.pendingOnly) }
+            let nav = appState.navigationState
+            sidebarSelection = SidebarItem(rawValue: nav.selectedTab) ?? .apps
+            selectedCategory = AppCategory(rawValue: nav.appsCategory) ?? .all
+            showDetail = nav.showDetail
+            list.setSort(Self.sortKey(named: nav.appsSort) ?? .updateFirst)
+            list.setFilter(Self.listFilter(named: nav.appsFilter) ?? .all)
+            list.setQuery(nav.appsQuery)
+            list.select(nav.selectedAppID)
         }
-        // An empty list means nothing was scanned this launch — refresh
-        // instead of showing a void.
         if list.rows.isEmpty { refreshNow() }
+        if appState.homebrewSnapshot == nil {
+            Task { await appState.loadHomebrewPackages() }
+        }
+        applyRequestedSidebar()
     }
 
-    // MARK: toolbar (centered tab capsule)
+    private static func persistedSortName(_ key: SortKey) -> String {
+        switch key {
+        case .name: return "name"
+        case .nameDescending: return "nameDescending"
+        case .updateFirst: return "updateFirst"
+        case .recentlyChecked: return "recentlyChecked"
+        }
+    }
 
-    /// Updatest's single centered capsule: [Updates (N) | Installed | 🔍].
-    /// The magnifier expands an inline search field inside the capsule.
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            HStack(spacing: 2) {
-                tabButton(.updates, title: "Updates (\(list.stats.pending))")
-                tabButton(.installed, title: "Installed")
-                if searchExpanded {
-                    TextField("Search", text: Binding(get: { list.query }, set: { list.setQuery($0) }))
-                        .textFieldStyle(.plain)
-                        .frame(width: 150)
-                        .focused($searchFocused)
-                        .onSubmit { searchFocused = false }
-                        .onExitCommand { closeSearch() }
-                }
-                Button {
-                    if searchExpanded { closeSearch() } else { searchExpanded = true; searchFocused = true }
-                } label: {
-                    Image(systemName: searchExpanded ? "xmark.circle.fill" : "magnifyingglass")
-                        .frame(width: 30, height: 24)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(searchExpanded ? "Clear search" : "Search apps")
-                .accessibilityLabel(searchExpanded ? "Clear search" : "Search")
+    private static func sortKey(named name: String) -> SortKey? {
+        switch name {
+        case "name": return .name
+        case "nameDescending": return .nameDescending
+        case "updateFirst": return .updateFirst
+        case "recentlyChecked": return .recentlyChecked
+        default: return nil
+        }
+    }
+
+    private static func persistedFilterName(_ filter: ListFilter) -> String {
+        switch filter {
+        case .all: return "all"
+        case .pendingOnly: return "pendingOnly"
+        case .ignoredOnly: return "ignoredOnly"
+        }
+    }
+
+    private static func listFilter(named name: String) -> ListFilter? {
+        switch name {
+        case "all": return .all
+        case "pendingOnly": return .pendingOnly
+        case "ignoredOnly": return .ignoredOnly
+        default: return nil
+        }
+    }
+
+    private func applyRequestedSidebar() {
+        guard let requested = appState.requestedSidebar else { return }
+        sidebarSelection = requested
+        appState.requestedSidebar = nil
+    }
+
+    @ViewBuilder
+    private var actionMessageBanner: some View {
+        if let message = visibleActionMessage {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill").foregroundStyle(UpdatestTheme.accent)
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(UpdatestTheme.primaryText)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Button("Dismiss") { visibleActionMessage = nil }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(UpdatestTheme.accent)
             }
-            .padding(3)
-            .background(Capsule().fill(Color.primary.opacity(0.07)))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Show updates or installed apps")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 8).fill(UpdatestTheme.cardBackground))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(UpdatestTheme.divider, lineWidth: 1))
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
-
-    private var currentTab: MainTab { list.filter == .pendingOnly ? .updates : .installed }
-
-    private func tabButton(_ tab: MainTab, title: String) -> some View {
-        let active = currentTab == tab
-        return Button {
-            list.setFilter(tab == .updates ? .pendingOnly : .all)
-        } label: {
-            Text(title)
-                .font(.callout.weight(active ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(active ? Color.primary.opacity(0.14) : Color.clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(active ? .primary : .secondary)
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    private func closeSearch() {
-        list.setQuery("")
-        searchExpanded = false
-        searchFocused = false
-    }
-
-    // MARK: footer (honest last/next check)
-
-    private var footer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 6) {
-                Button(action: refreshNow) {
-                    // Re-render every 30 s so "just now" ages honestly.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                    let footerText = footerText(now: context.date)
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.clockwise")
-                            .symbolEffect(.rotate, isActive: isRefreshing)
-                            .foregroundStyle(Color.accentColor)
-                        (Text(footerText.primary).foregroundStyle(Color.accentColor)
-                            + Text(footerText.tail ?? "").foregroundStyle(.secondary))
-                    }
-                    .font(.caption)
-                    .lineLimit(1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(isRefreshing)
-                .help("Refresh and check all apps now")
-                .accessibilityLabel("Check for Updates")
-                Spacer(minLength: 0)
-                toolsMenu
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-        }
-        .background(.bar)
-    }
-
-    private var toolsMenu: some View {
-        Menu {
-            ForEach(SettingsSheet.allCases) { which in
-                Button(which.title) { sheet = which }
-            }
-        } label: {
-            Image(systemName: "wrench.and.screwdriver")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Settings and tools")
-        .accessibilityLabel("Settings and tools")
-    }
-
-    /// ("1 hour ago", ", next in 6 hours") — Updatest's blue time + gray tail.
-    private func footerText(now: Date) -> (primary: String, tail: String?) {
-        if isRefreshing { return ("Checking…", nil) }
-        let lastRowCheck = list.rows.compactMap(\.app.checkedAt).max()
-        let lastFire = appState.schedule.state.lastFireAt
-        guard let last = [lastRowCheck, lastFire, lastWindowCheckAt].compactMap({ $0 }).max() else {
-            return ("Not checked yet", nil)
-        }
-        let policy = appState.schedule.policy
-        let primary = RelativeText.string(for: last, relativeTo: now)
-        guard policy.intervalMinutes > 0 else { return (primary, ", automatic checks off") }
-        // The schedule engine counts from its own last fire; a window check
-        // does not move the schedule.
-        let next = (lastFire ?? last).addingTimeInterval(TimeInterval(policy.intervalMinutes * 60))
-        if next > now { return (primary, ", next \(RelativeText.string(for: next, relativeTo: now))") }
-        // Overdue: say WHY instead of a bare "due" (the engine's own gates,
-        // probed the same way AppState+Decision14 does).
-        let probe = ScheduleEngine(fire: { _ in 0 })
-        if policy.skipOnBattery && probe.isOnBattery() { return (primary, ", automatic checks paused on battery") }
-        if policy.deferWhenOffline && !probe.isOnline() { return (primary, ", waiting for network") }
-        return (primary, ", next check due")
-    }
-
-    // MARK: banner + refresh
 
     @ViewBuilder
     private var errorBanner: some View {
@@ -222,8 +245,8 @@ struct MainWindowView: View {
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 8).fill(.orange.opacity(0.15)))
-            .padding(.horizontal, 10)
-            .padding(.top, 44)
+            .padding(.horizontal, 16)
+            .padding(.top, 74)
         }
     }
 
@@ -237,8 +260,6 @@ struct MainWindowView: View {
             isRefreshing = false
         }
     }
-
-    // MARK: settings sheets
 
     @ViewBuilder
     private func sheetContent(_ which: SettingsSheet) -> some View {
@@ -257,17 +278,50 @@ struct MainWindowView: View {
             RulePacksSheet(onClose: { sheet = nil })
         case .helperStatus:
             HelperStatusSheet(onClose: { sheet = nil })
+        case .autoApply:
+            AutoApplySettingsSheet(onClose: { sheet = nil })
+        case .backups:
+            BackupsSheet(onClose: { sheet = nil })
+        case .general:
+            SettingsGeneralView(onClose: { sheet = nil })
+        case .discovery:
+            SettingsDiscoveryView(onClose: { sheet = nil })
+        case .installation:
+            SettingsInstallationView(onClose: { sheet = nil })
+        case .ignored:
+            SettingsIgnoredView(onClose: { sheet = nil })
+        case .network:
+            SettingsNetworkView(onClose: { sheet = nil })
+        case .advanced:
+            SettingsAdvancedView(onClose: { sheet = nil })
+        case .about:
+            SettingsAboutView(onClose: { sheet = nil })
+        case .console:
+            ConsoleView(onClose: { sheet = nil })
+        case .settings:
+            SettingsOverviewSheet(
+                onSelect: { sheet = $0 },
+                onClose: { sheet = nil })
         }
     }
 }
 
 enum SettingsSheet: String, CaseIterable, Identifiable {
-    case schedule, locations, manual, brew, proxy, rulePacks, helperStatus
+    case settings, general, discovery, installation, ignored, network, advanced, about, console, schedule, locations, manual, brew, proxy, rulePacks, helperStatus, autoApply, backups
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .settings: return "Settings…"
+        case .general: return "General…"
+        case .discovery: return "Discovery…"
+        case .installation: return "Installation…"
+        case .ignored: return "Ignored…"
+        case .network: return "Network…"
+        case .advanced: return "Advanced…"
+        case .about: return "About…"
+        case .console: return "Console…"
         case .schedule: return "Schedule & Notifications…"
         case .locations: return "Scan Locations…"
         case .manual: return "Manual Sources…"
@@ -275,6 +329,8 @@ enum SettingsSheet: String, CaseIterable, Identifiable {
         case .proxy: return "Proxy…"
         case .rulePacks: return "Rule Packs…"
         case .helperStatus: return "Privileged Helper Status…"
+        case .autoApply: return "Auto-Apply…"
+        case .backups: return "Backups & Rollback…"
         }
     }
 }
@@ -293,7 +349,7 @@ private struct ManualSourceHost: View {
     }
 }
 
-/// Host wrapper so LocationSettingsView's settable `onChange` seam reaches
+/// Host wrapper so LocationSettingsView's settable onChange seam reaches
 /// AppState's scan-only refresh.
 private struct LocationSettingsHost: View {
     @EnvironmentObject private var appState: AppState

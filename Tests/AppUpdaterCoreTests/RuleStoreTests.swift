@@ -410,6 +410,7 @@ struct RuleStoreTests {
         let decoded = try JSONDecoder().decode(SchedulePolicy.self, from: legacy)
         #expect(decoded.intervalMinutes == 90)
         #expect(decoded.skipOnBattery == false)
+        #expect(decoded.pauseChecksOnBattery == false)
         #expect(decoded.onWakeCatchUp == true)
         #expect(decoded.deferWhenOffline == false)
         #expect(decoded.activeWindowStartMinute == nil)

@@ -190,6 +190,11 @@ public actor BrewFormulaIndexStore {
         nameIndex[name]
     }
 
+    /// All loaded formula records, sorted by name (Packages tab, T16).
+    public func allRecords() -> [BrewFormulaRecord] {
+        records.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
     // MARK: - Cycle internals (CaskIndexStore conventions, mirrored)
 
     private func runLoadCycle() async -> Bool {

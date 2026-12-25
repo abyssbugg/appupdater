@@ -38,29 +38,64 @@ import os
 
 // MARK: - Display (dock presence)
 
-/// The launch-time display decision (GAP #26 item 1). The default is
-/// menu-bar-only — the app's shipped LSUIElement shape; dock presence is
-/// strictly opt-in.
-public enum DisplayMode: String, Codable, Hashable, Sendable {
+/// The display decision (GAP #26 item 1). Updatest ships as a normal Dock
+/// app with a menu-bar extra (Dock & Menu Bar) and also offers Menu Bar and
+/// Dock Only. The Info.plist stays LSUIElement; the activation policy is
+/// switched at launch and immediately when the setting changes.
+public enum DisplayMode: String, Codable, Hashable, Sendable, CaseIterable {
     case menuBarOnly
     case menuBarAndDock
+    case dockOnly
 
-    /// The persisted boolean the settings picker binds to (`false` =
-    /// menu-bar-only default). Unknown raw values fail decode → the store
-    /// falls back to defaults, which is this case — never a dock surprise.
-    public var showInDock: Bool { self == .menuBarAndDock }
+    public var title: String {
+        switch self {
+        case .menuBarOnly: return "Menu Bar"
+        case .menuBarAndDock: return "Dock & Menu Bar"
+        case .dockOnly: return "Dock Only"
+        }
+    }
 
-    public static func from(showInDock: Bool) -> DisplayMode {
-        showInDock ? .menuBarAndDock : .menuBarOnly
+    /// Dock presence + pending-updates badge.
+    public var showInDock: Bool { self != .menuBarOnly }
+
+    /// Menu-bar extra presence.
+    public var showInMenuBar: Bool { self != .dockOnly }
+
+    public static func from(showInDock: Bool, showInMenuBar: Bool = true) -> DisplayMode {
+        if !showInDock { return .menuBarOnly }
+        return showInMenuBar ? .menuBarAndDock : .dockOnly
     }
 }
 
 /// The persisted display settings record.
 struct DisplaySettings: Codable, Hashable, Sendable {
-    /// Dock presence + pending-updates badge. Default OFF (menu-bar-only).
-    var showInDock: Bool = false
+    /// Dock presence + pending-updates badge. Default ON (Dock & Menu Bar).
+    var showInDock: Bool = true
+    /// Menu-bar extra presence. Default ON.
+    var showInMenuBar: Bool = true
 
-    var mode: DisplayMode { DisplayMode.from(showInDock: showInDock) }
+    var mode: DisplayMode { DisplayMode.from(showInDock: showInDock, showInMenuBar: showInMenuBar) }
+
+    init(showInDock: Bool = true, showInMenuBar: Bool = true) {
+        self.showInDock = showInDock
+        self.showInMenuBar = showInMenuBar
+    }
+
+    init(mode: DisplayMode) {
+        self.showInDock = mode.showInDock
+        self.showInMenuBar = mode.showInMenuBar
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        showInDock = try container.decodeIfPresent(Bool.self, forKey: .showInDock) ?? true
+        showInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? true
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case showInDock
+        case showInMenuBar
+    }
 }
 
 /// Persistence for ``DisplaySettings`` (contract in the file header).

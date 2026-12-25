@@ -275,6 +275,25 @@ struct ElectronSourceTests {
     // MARK: Detection (zero network)
 
     @Test
+    func injectedSessionIsUsedForFeedFetch() async throws {
+        ElectronStubURLProtocol.reset()
+        let yml = "provider: generic\nurl: \(Self.originBase)"
+        let app = makeApp(name: "ProxiedElectron", withElectronFramework: true, yml: yml)
+        ElectronStubURLProtocol.stub(Self.latestMacYml, forURL: Self.originBase + "latest-mac.yml")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ElectronStubURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let source = ElectronSource(session: session)
+
+        let info = try await source.fetchUpdateInfo(for: app)
+
+        #expect(info != nil)
+        #expect(ElectronStubURLProtocol.recordedCount > 0)
+    }
+
+
+    @Test
     func missingElectronFrameworkDetectsNothingAndHitsNoNetwork() async throws {
         ElectronStubURLProtocol.reset()
         let before = ElectronStubURLProtocol.recordedCount
@@ -517,6 +536,29 @@ struct ElectronSourceTests {
         let update = try #require(try await makeSource().fetchUpdateInfo(for: app))
         #expect(update.newestShortVersion == "9.9.9") // the claim stands
         #expect(update.downloadURL == nil) // no usable files[].url — never invent one
+    }
+
+    @Test
+    func genericProviderFallsBackToArm64ThenUniversalFeedVariants() async throws {
+        ElectronStubURLProtocol.reset()
+        ElectronStubURLProtocol.stub("version: 2.0.0\npath: Stub-2.0.0-arm64.zip\n",
+                                     forURL: Self.originBase + "latest-mac-arm64.yml")
+        let app = makeApp(name: "Arm64Variant", withElectronFramework: true,
+                          yml: "provider: generic\nurl: \(Self.originBase)")
+        let update = try #require(try await makeSource().fetchUpdateInfo(for: app))
+        #expect(update.newestShortVersion == "2.0.0")
+        #expect(ElectronStubURLProtocol.recorded.map(\.url.lastPathComponent) == [
+            "latest-mac.yml", "latest-mac-arm64.yml",
+        ])
+
+        ElectronStubURLProtocol.reset()
+        ElectronStubURLProtocol.stub("version: 3.0.0\npath: Stub-3.0.0-universal.zip\n",
+                                     forURL: Self.originBase + "latest-mac-universal.yml")
+        let universal = try #require(try await makeSource().fetchUpdateInfo(for: app))
+        #expect(universal.newestShortVersion == "3.0.0")
+        #expect(ElectronStubURLProtocol.recorded.map(\.url.lastPathComponent) == [
+            "latest-mac.yml", "latest-mac-arm64.yml", "latest-mac-universal.yml",
+        ])
     }
 
     // MARK: Pipeline B — asar plumbing

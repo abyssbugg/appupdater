@@ -1,0 +1,58 @@
+Issue ID,Title,Severity,Evidence class,File:Line,Fix,Test
+IR-01,MAS receipt path wrong; MAS source never runs,P0,VERIFIED,"Sources/AppUpdaterCore/Scan/Scanner.swift:39,94-99",Check Contents/_MASReceipt/receipt with legacy fallback,Fixture with real receipt layout; CLI on 5 MAS apps
+IR-02,Sparkle current apps reported unknown,P0,VERIFIED,"Sources/AppUpdaterCore/UpdateSources/Sparkle/SparkleSource.swift:30,94-97,189-192; AppcastParser.swift:84-110",Return newest admissible item; oracle classifies current/update,SparkleSourceTests current case; CLI AdGuard/Codenotch/FreeMilk/VigilPC
+IR-03,Orca false cask match suppresses update,P0,VERIFIED,"Sources/AppUpdaterCore/UpdateSources/Cask/CaskResponse.swift:110-115,134,188-191,202-205",Exact bundle-ID match when declared; no lower-version cask suppression without contradiction,Orca fixture com.stablyai.orca vs com.plotly.orca; CLI Orca
+IR-04,No code-signature/team-ID verification,P0,VERIFIED,"Sources/AppUpdaterCore/Installer/JMSU.swift:29,73-86,162; Deploy.swift; Scanner.swift (signatureTeamID nil)",Capture team ID; SecStaticCode verify before swap; refuse mismatch,Signed/unsigned/tampered fixtures
+IR-05,EdDSA verification not implemented; Sparkle detect-only,P0,VERIFIED,Sources/AppUpdaterCore/Installer/Download.swift:22-24; SparkleSource.swift:111; InstallPlanner.swift:74-75; MainShared.swift:115,Verify sparkle:edSignature + SUPublicEDKey; SHA-256 for Sparkle artifacts,EdDSA valid/tampered/missing fixtures
+IR-06,Auto-apply UI unwired; gate incomplete,P0,VERIFIED,"Sources/AppUpdaterApp/AppState+Decision14.swift:27,49-50; AppState.swift:539,762,765; no view refs",Settings UI global+per-app OFF + receipt; gate checks sha256/URL kind/user-space,AutoApplyTests + UI tests
+IR-07,UI internal doc references leak (prior audit),P0,FIXED IN SOURCE (verify live),Sources/AppUpdaterApp/Views/SecurityPanelCard.swift:166-205 (plain-language caption),Keep regression test,UI copy test
+IR-08,UI says all up to date while rows say not checked (prior audit),P0,FIXED IN SOURCE (verify live),Sources/AppUpdaterApp/Views/Main/AppListPane.swift:225-236; MenuBarView.swift:22,Keep regression test,UI summary test
+IR-09,Parallels false positive (hyphen build),P1,VERIFIED,Sources/AppUpdaterCore/Versioning/VersionComparison.swift:146; CaskVersion.swift,Normalize cask X.Y.Z-BUILD; short/build separation,Parallels fixture CF-04
+IR-10,Brave version scheme mismatch (latent false negative),P1,VERIFIED,Sources/AppUpdaterCore/Versioning/VersionComparison.swift:146,Vendor adapter for Chromium prefix,Brave fixture CF-05
+IR-11,Grammarly missed (target object + feed discovery),P1,VERIFIED,"Sources/AppUpdaterCore/UpdateSources/Cask/CaskResponse.swift:42-50,110-115; Scan/FeedDerivation.swift:41-42",Parse object targets; known-feed/binary scan,Grammarly fixture; FeedDerivationTests
+IR-12,ExpressVPN cask installer artifact not matched,P1,VERIFIED,Sources/AppUpdaterCore/UpdateSources/Cask/CaskResponse.swift:110-115 (app only),Recognize installer artifact app names,ExpressVPN fixture
+IR-13,ByteRover Electron feed 404; only latest-mac.yml tried,P1,VERIFIED,"Sources/AppUpdaterCore/UpdateSources/Electron/ElectronSource.swift:17-21,163-188",Try arm64/universal/RELEASES.json; explicit failure/attribution,ElectronSourceTests variants; ByteRover live
+IR-14,Tern/magpie GitHub discovery gap (Sparkle-only harvest),P1,VERIFIED,Sources/AppUpdaterCore/UpdateSources/GitHub/GithubSource.swift:24-26,Scan bundle for GitHub links,GithubSourceTests; Tern/magpie live
+IR-15,Muse matched to wrong cask (4.0 vs 18.2),P1,VERIFIED,Sources/AppUpdaterCore/UpdateSources/Cask/CaskResponse.swift:188-205,Exact bundle-ID match; prefer Sparkle when feed exists,Muse fixture CF-21
+IR-16,Sparkle build-only mismatch dropped,P1,VERIFIED,"Sources/AppUpdaterCore/UpdateSources/Sparkle/AppcastParser.swift:84-110; SparkleSource.swift:94-97,189-192; VersionOracle.swift:124-126","Select by short version, build tiebreak",Rex CF-06; Ghostty CF-07
+IR-17,No overall check timeout; unbounded fan-out; cask revalidation stalls,P1,VERIFIED,Sources/AppUpdaterCore/Engine/UpdateCheckEngine.swift:145-151; CaskIndexStore.swift:143-149,Per-source + overall deadline; concurrency cap; cancellation; partial results,Stalled URLProtocol tests
+IR-18,Proxy not applied to Sparkle/Electron sources,P1,VERIFIED,"Sources/AppUpdaterApp/AppState+GlueSupport.swift:172,175 (no session); 168,173,174 (session)",Inject proxy session into all sources,Proxy tests
+IR-19,Duplicate bundle IDs collide in rules/install/selection,P1,VERIFIED,"Sources/AppUpdaterApp/AppState.swift:476,511-513,675,857,906,982",Row ID = path; key rules/install by row,Duplicate fixture
+IR-20,~/Applications not scanned by default,P1,VERIFIED,Sources/AppUpdaterApp/AppState.swift:311; Sources/appupdater-cli/Main.swift:304-310,Add ~/Applications default root,ScanLocationTests
+IR-21,No relaunch after clicked install,P1,VERIFIED,Sources/AppUpdaterCore/Installer/AppQuit.swift (relaunch seam); AppState+Install.swift (relaunchRequested false),Relaunch option/default,InstallCoordinatorTests
+IR-22,Update… offered for uninstallable updates,P1,VERIFIED,Sources/AppUpdaterApp/Views/Main/MainShared.swift:115,canUpdateInApp from plan feasibility; disable/annotate,UI tests
+IR-23,MenuBar Settings… only shows main window,P1,VERIFIED,"Sources/AppUpdaterApp/Views/MenuBarView.swift:48,88-90",Open settings sheet,UI test
+IR-24,Schedule depth not surfaced; copy contradicts behavior,P1,VERIFIED,"Sources/AppUpdaterApp/Views/ScheduleSettingsView.swift:43-45,118,164; SchedulePolicy fields",Expose offline deferral/active window; fix copy,UI tests
+IR-25,No menu-bar count badge / pending submenu,P1,VERIFIED,"Sources/AppUpdaterApp/Views/MenuBarView.swift:22,71",Add badge + submenu; remove duplicate Quit,UI test
+IR-26,No per-row source attribution/inline Update parity,P1,VERIFIED,Sources/AppUpdaterApp/Views/Main/AppListPane.swift:330; MainShared.swift,"Source label, inline Update, source links",UI test
+IR-27,No Packages tab / non-app software,P2,VERIFIED,Sources/AppUpdaterApp/Views/BrewPinsSheet.swift; Core/Brew/* (partial),Brew formula index + system updates,Feature matrix
+IR-28,No source-freshness footer,P2,VERIFIED,Sources/AppUpdaterApp/Views/Main/MainWindowView.swift:192-195,Cask refresh + schedule chips,UI test
+IR-29,No layout modes (list/box),P2,VERIFIED,Views/Main/AppListPane.swift,Add layout modes,UI test
+IR-30,No advanced filters/temporary ignores/tags,P2,VERIFIED,Core/Rules/RuleStore.swift; Views/RulePacksSheet.swift,Add filters/ignores/tags,Feature matrix
+IR-31,No release-notes webview,P2,VERIFIED,Views/Main/AppDetailPane.swift,Add release notes webview,UI test
+IR-32,No migration assistant,P2,VERIFIED,Core/Migration/SettingsMigration.swift (settings only),Add migration assistant,Feature matrix
+IR-33,No paid/major-upgrade policy,P2,VERIFIED,Core/Versioning/VersionOracle.swift,Add policy + badge,Feature matrix
+IR-34,No per-app channel override,P2,VERIFIED,Core/Model/AppModels.swift; Views,Add channel setting,Feature matrix
+IR-35,Privileged helper has no executable target,P2,VERIFIED,Package.swift (no helper target); Core/PrivilegedHelper/*,Add helper target + SMAppService wiring,Helper tests
+IR-36,No crash reporting/diagnostics export,P2,VERIFIED,Sources/AppUpdaterApp (no crash reporter),Opt-in crash reporter + diagnostics export,Feature matrix
+IR-37,No localization,P2,VERIFIED,Resources (no .lproj),String Catalog,Feature matrix
+IR-38,No icon cache,P2,VERIFIED,Views/Main/AppListPane.swift,Cache NSWorkspace icons,Perf test
+IR-39,No keyboard navigation/context menus on rows,P2,VERIFIED,Views/Main/AppListPane.swift,Add focus/keyboard/context menu,UI test
+IR-40,No Update All confirmation,P2,VERIFIED,"Views/Main/AppListPane.swift:153,338",Confirmation dialog,UI test
+IR-41,No rollback/restore UI,P2,VERIFIED,Core/Installer/Backup.swift; Views,Restore from backup,InstallCoordinatorTests
+IR-42,No vendor API source,P2,VERIFIED,Core/UpdateSources (no vendor API),Vendor API adapters,Feature matrix
+IR-43,No MAS force-update/MAS→vendor replacement UI,P2,VERIFIED,Core/Installer/MASAdopt.swift; Views,Wire MASAdopt flow,Feature matrix
+IR-44,No benchmark harness/CI thresholds,P2,VERIFIED,Sources/appupdater-cli/Main.swift,CLI --benchmark + CI,Benchmark CSV
+IR-51,Demo suffix compares equal to release (Hopper),P1,VERIFIED,"Sources/AppUpdaterCore/Versioning/VersionComparison.swift:12-14,45,211,222,237-238",Explicit demo SKU policy; never silent equal,CF-01
+IR-52,Space-labeled version unparseable; false-update risk (AdGuard),P1,VERIFIED,"Sources/AppUpdaterCore/Versioning/VersionComparison.swift:146,211; VersionOracle.swift:53-60,103-107",Normalize spaces/channel labels; refuse unparseable installed,CF-02/03
+IR-53,Download has no retry/resume/progress,P1,VERIFIED,"Sources/AppUpdaterCore/Installer/Download.swift:42-52,74-103 (no retry/resume/progress)",DownloadManager v2: retry/backoff/resume/progress,DownloadTests
+IR-54,Graceful-only quit aborts installs for modal apps,P1,VERIFIED,"Sources/AppUpdaterCore/Installer/AppQuit.swift:50-62,218-226",Quit escalation ladder (AppleScript quit → terminate → forceTerminate) with receipt,AppQuitTests
+IR-55,Multi-instance quit only asks first instance,P1,VERIFIED,Sources/AppUpdaterCore/Installer/AppQuit.swift:64-68,Sweep all instances; verify none remain,AppQuitTests
+IR-56,Unbounded check fan-out (no concurrency cap),P1,VERIFIED,Sources/AppUpdaterCore/Engine/UpdateCheckEngine.swift:145-151,Bounded concurrency + overall deadline,Timeout tests
+IR-57,Numeric prerelease differs from semver,P2,VERIFIED,"Sources/AppUpdaterCore/Versioning/VersionComparison.swift:45,66-70,211-224",Semver numeric rule or document,CF-15
+IR-58,Nightly/stable words collapse to release rank,P2,VERIFIED,"Sources/AppUpdaterCore/Versioning/VersionComparison.swift:12-14,45,222,237-238",Channel-aware policy,CF-16
+IR-59,Updatest Network paid crowd source not matched,P2,VERIFIED,Updatest website /network; binary strings; live UI E-051,Evaluate serverless equivalent or vendor API; document gap,Feature matrix
+IR-60,Updatest System updates tab not matched,P2,VERIFIED,Updatest binary strings gdmf/swscan/softwareupdate; live UI E-051,SystemUpdateSource (gdmf/swscan) or explicit out-of-scope,Feature matrix
+IR-61,Schedule settings copy contradicts auto-apply pass,P1,VERIFIED,"Sources/AppUpdaterApp/Views/ScheduleSettingsView.swift:101-105; AppState.swift:488-490,538-539",Fix copy; align with auto-apply default OFF + receipt,UI copy test
+IR-62,DMG authenticity comment overstates deploy check,P1,VERIFIED,Sources/AppUpdaterCore/Installer/Download.swift:170-172; InstallCoordinator.swift:258-263; Deploy.swift:71-107,Implement signature verification; correct comments/receipts,Signed/unsigned/tampered fixtures
+IR-63,InstallPlanner accepts whitespace-only sha256,P2,VERIFIED,Sources/AppUpdaterCore/Installer/InstallPlanner.swift:74-76; Download.swift:91-94,Normalize/validate sha256 in planner (shared helper),Planner/downloader parity test

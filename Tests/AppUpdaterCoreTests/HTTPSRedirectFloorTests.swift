@@ -348,8 +348,14 @@ struct HTTPSRedirectFloorTests {
         let info = try await source.fetchUpdateInfo(for: app)
 
         #expect(info == nil)
-        #expect(RedirectStubURLProtocol.fetchedURLs ==
-            ["https://updater.example/latest-mac.yml"])
+        #expect(RedirectStubURLProtocol.fetchedURLs == [
+            "https://updater.example/latest-mac.yml",
+            "https://updater.example/latest-mac-arm64.yml",
+            "https://updater.example/latest-mac-universal.yml",
+            "https://updater.example/mac-arm64/latest-mac.yml",
+            "https://updater.example/mac/latest-mac.yml",
+            "https://updater.example/mac-universal/latest-mac.yml",
+        ])
     }
 
     @Test func sparkleSourceDowngradedHopThrowsHonestError() async throws {

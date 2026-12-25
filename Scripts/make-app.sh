@@ -51,6 +51,15 @@ fi
 cp "$APP_ICON_SRC" "$APP/Contents/Resources/AppIcon.icns"
 cp "$MENU_ICON_SRC" "$APP/Contents/Resources/MenuBarIcon.png"
 
+# SwiftPM resource bundle (String Catalog compiled to en/es Localizable.strings).
+# Bundle.module resolves it from Contents/Resources inside the assembled app.
+RESOURCE_BUNDLE=".build/$CONFIG/AppUpdater_AppUpdaterApp.bundle"
+if [ -d "$RESOURCE_BUNDLE" ]; then
+    cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/AppUpdater_AppUpdaterApp.bundle"
+else
+    echo "warning: SwiftPM resource bundle missing at $RESOURCE_BUNDLE — localization falls back to English" >&2
+fi
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

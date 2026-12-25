@@ -194,8 +194,8 @@ import Foundation
         #expect(oracle.isUpdateAvailable(installed: nil, available: "2024.1"))
         #expect(!oracle.isUpdateAvailable(installed: nil, available: nil))
         #expect(!oracle.isUpdateAvailable(installed: "1.0", available: nil))
-        // Unparseable installed ≈ no installed version (documented estimate of "can't disprove"):
-        #expect(oracle.isUpdateAvailable(installed: "garbage", available: "2.0"))
+        // Unparseable installed is refused, not treated as absent (false-update class):
+        #expect(!oracle.isUpdateAvailable(installed: "garbage", available: "2.0"))
     }
 
     @Test func updateAvailableRefusesUnrankableClaims() {
@@ -212,7 +212,7 @@ import Foundation
     // MARK: - Resolver: locked precedence
 
     @Test func sourcePrecedenceConstant() {
-        #expect(VersionOracle.sourcePrecedence == [.cask, .sparkle, .mas, .github])
+        #expect(VersionOracle.sourcePrecedence == [.vendor, .cask, .sparkle, .mas, .github, .community])
     }
 
     @Test func caskBeatsFresherSparkle() {
@@ -227,13 +227,17 @@ import Foundation
         #expect(resolved?.source == .cask)
     }
 
-    @Test func caskClaimingNothingSuppressesWeakerSources() {
-        // No fall-through: cask says 1.2 < installed 1.3 → nil, NOT sparkle 1.9.
+    @Test func staleCaskFallsThroughToWeakerSource() {
+        // Updatest parity: a stale cask claim (1.2 < installed 1.3) is not a
+        // veto — the weaker sparkle 1.9 update still surfaces (live: magpie
+        // GitHub update over a stale cask index).
         let candidates = [
             info(.cask, "1.2", detail: "cask"),
             info(.sparkle, "1.9", confidence: .high, detail: "sparkle"),
         ]
-        #expect(oracle.resolve(candidates: candidates, installedShortVersion: "1.3") == nil)
+        let resolved = oracle.resolve(candidates: candidates, installedShortVersion: "1.3")
+        #expect(resolved?.sourceDetail == "sparkle")
+        #expect(resolved?.source == .sparkle)
     }
 
     @Test func nilInstalledReturnsGreatestOfTopGroup() {
@@ -384,12 +388,29 @@ import Foundation
 
     @Test func emptyAndDegenerateResolverCases() {
         #expect(oracle.resolve(candidates: [], installedShortVersion: "1.0") == nil)
-        // Installed unparseable ≈ none: greatest of strongest group still returned:
+        // Installed unparseable is refused (cannot rank it honestly):
         let candidates = [info(.cask, "2.0", detail: "c2")]
-        #expect(oracle.resolve(candidates: candidates, installedShortVersion: "garbage")?.sourceDetail == "c2")
+        #expect(oracle.resolve(candidates: candidates, installedShortVersion: "garbage") == nil)
         // Installed greater than everything → nil:
         let stale = [info(.cask, "1.0", detail: "cank"), info(.github, "0.9", detail: "g")]
         #expect(oracle.resolve(candidates: stale, installedShortVersion: "2.0") == nil)
+    }
+
+    @Test func resolveVersionMismatchOnlyWhenNoGenuineUpdate() {
+        let mismatch = UpdateInfo(
+            source: .cask,
+            newestShortVersion: "1.0",
+            isVersionMismatch: true,
+            confidence: .low,
+            sourceDetail: "mismatch")
+        // No genuine update anywhere -> the explicitly-labeled mismatch surfaces.
+        #expect(oracle.resolve(candidates: [mismatch], installedShortVersion: "2.0")?.isVersionMismatch == true)
+        // A genuine weaker-source update beats the unverified mismatch.
+        let github = info(.github, "3.0", detail: "genuine-github")
+        #expect(oracle.resolve(candidates: [mismatch, github], installedShortVersion: "2.0")?.sourceDetail == "genuine-github")
+        // A genuine cask update in the same group also wins.
+        let cask = info(.cask, "3.0", detail: "genuine-cask")
+        #expect(oracle.resolve(candidates: [mismatch, cask], installedShortVersion: "2.0")?.sourceDetail == "genuine-cask")
     }
 
     @Test func vPrefixFixMislead() {

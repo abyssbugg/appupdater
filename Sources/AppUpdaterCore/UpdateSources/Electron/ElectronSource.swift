@@ -103,6 +103,18 @@ public struct ElectronSource: UpdateSource, Sendable {
     /// Size guard on downloaded latest-mac.yml content (brief: < 64 KB).
     private static let maxLatestMacYmlBytes = 64 * 1024
 
+    /// electron-builder feed variants, tried in order (Updatest probes all of
+    /// them; ByteRover's latest-mac.yml 404s while other apps publish only
+    /// the arch-specific file).
+    static let feedVariants = [
+        "latest-mac.yml",
+        "latest-mac-arm64.yml",
+        "latest-mac-universal.yml",
+        "mac-arm64/latest-mac.yml",
+        "mac/latest-mac.yml",
+        "mac-universal/latest-mac.yml",
+    ]
+
     /// Size guard on the electronjs JSON probe response (sanity: real answers
     /// are tiny "name/version/url" objects — hundreds of bytes).
     private static let maxElectronjsResponseBytes = 256 * 1024
@@ -114,16 +126,30 @@ public struct ElectronSource: UpdateSource, Sendable {
     private static let log = Logger(subsystem: "io.appupdater.AppUpdater", category: "electron")
 
     private let injectedURLProtocolClasses: [AnyClass]?
+    private let injectedSession: URLSession?
+    private let pageFirst: Bool
 
     public init() {
         injectedURLProtocolClasses = nil
+        injectedSession = nil
+        pageFirst = true
+    }
+
+    /// Production proxy seam: use the app's adopted URLSession (configured
+    /// from ProxySettings) instead of creating an ephemeral session per fetch.
+    public init(session: URLSession) {
+        injectedURLProtocolClasses = nil
+        injectedSession = session
+        pageFirst = true
     }
 
     /// Test/hermetic seam: URLProtocol classes injected into the session
     /// configuration so suite fixtures answer requests locally (Sparkle/MASSource
     /// pattern). Not used by production call sites (`ElectronSource()`).
-    init(urlProtocolClasses: [AnyClass]) {
+    init(urlProtocolClasses: [AnyClass], pageFirst: Bool = false) {
         injectedURLProtocolClasses = urlProtocolClasses
+        injectedSession = nil
+        self.pageFirst = pageFirst
     }
 
     public static var kind: SourceKind { .unknown }
@@ -169,33 +195,72 @@ public struct ElectronSource: UpdateSource, Sendable {
         guard let ymlData = FileManager.default.contents(atPath: ymlPath) else { return nil }
 
         let config = ElectronYaml.parseAppUpdateYml(ymlData)
-        guard let provider = config.provider?.trimmingCharacters(in: .whitespaces).lowercased() else {
-            return nil // no provider key → unresolvable for the yml route (Cue.app's real shape)
+        guard let info = ElectronYaml.electronInfo(from: config) else {
+            return nil // missing/unknown provider or unresolvable provider fields
+        }
+        let providerNote = Self.providerDetail(info)
+
+        if info.provider == .github {
+            guard var claim = await claimFromGithubProvider(owner: info.owner, repo: info.repo) else {
+                return nil
+            }
+            claim.sourceDetail = Self.appendingDetail(claim.sourceDetail, providerNote)
+            return claim
         }
 
-        if provider == "github" {
-            return await claimFromGithubProvider(owner: config.owner, repo: config.repo)
-        }
-
-        // Generic-style provider with a plain base url. HTTPS-only floor
-        // (LOCKED decision 6): plain-http bases (the real localhost dev shape)
-        // and url-less providers (s3/custom) never join here.
-        guard var base = config.url?.trimmingCharacters(in: .whitespaces), !base.isEmpty,
-              let baseURL = URL(string: base), baseURL.scheme?.lowercased() == "https" else {
-            return nil
-        }
+        // Provider-specific base URL (generic/custom/keygen/squirrelServer url,
+        // s3 bucket/endpoint, spaces name/endpoint). HTTPS-only floor (LOCKED
+        // decision 6): plain-http bases never join here.
+        guard let baseURL = info.updateURL else { return nil }
+        var base = baseURL.absoluteString
         if !base.hasSuffix("/") { base += "/" }
-        guard let ymlURL = URL(string: base + "latest-mac.yml") else { return nil }
-
-        guard let body = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
-            return nil
+        var variants = Self.feedVariants
+        if let channel = info.channel, !channel.isEmpty,
+           channel.lowercased() != "latest", channel.lowercased() != "default" {
+            let channelVariant = "latest-mac-\(channel).yml"
+            if !variants.contains(channelVariant) { variants.insert(channelVariant, at: 0) }
         }
-        let latest = ElectronYaml.parseLatestMacYml(body)
-        return claim(from: latest, ymlOrigin: ymlURL)
+        for variant in variants {
+            guard let ymlURL = URL(string: base + variant) else { continue }
+            guard let body = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
+                continue
+            }
+            let latest = ElectronYaml.parseLatestMacYml(body)
+            if let claim = claim(from: latest, ymlOrigin: ymlURL, extraDetail: providerNote) {
+                return claim
+            }
+        }
+        return nil
+    }
+
+    private static func providerDetail(_ info: ElectronInfo) -> String {
+        var parts = ["electron provider: \(info.provider.rawValue)"]
+        if let channel = info.channel, !channel.isEmpty { parts.append("channel: \(channel)") }
+        if let cache = info.updaterCacheDirName, !cache.isEmpty { parts.append("cache: \(cache)") }
+        if !info.supportsAutoUpdate { parts.append("auto-update unsupported") }
+        return parts.joined(separator: "; ")
+    }
+
+    private static func appendingDetail(_ existing: String?, _ extra: String) -> String {
+        let base = existing ?? ""
+        if extra.isEmpty { return base }
+        if base.isEmpty { return extra }
+        return base + "; " + extra
     }
 
     private func claimFromGithubProvider(owner: String?, repo: String?) async -> UpdateInfo? {
         guard let owner = Self.clean(owner), let repo = Self.clean(repo) else { return nil }
+        if pageFirst {
+            if let claim = await claimFromGithubPage(owner: owner, repo: repo) { return claim }
+            return await claimFromGithubAPI(owner: owner, repo: repo)
+        }
+        if let claim = await claimFromGithubAPI(owner: owner, repo: repo) { return claim }
+        // Updatest parity: when the GitHub API is rate limited (or its
+        // response is unusable), read the public release pages instead.
+        return await claimFromGithubPage(owner: owner, repo: repo)
+    }
+
+    private func claimFromGithubAPI(owner: String, repo: String) async -> UpdateInfo? {
         // Brief-locked release API endpoint; percent-encode path segments so no
         // stray "/" can change the URL shape.
         let escapedOwner = owner.addingPercentEncoding(withAllowedCharacters: .rfc3986PathSegment) ?? owner
@@ -204,7 +269,7 @@ public struct ElectronSource: UpdateSource, Sendable {
             return nil
         }
         guard let body = await httpGet(endpoint, accept: Self.githubAcceptHeader, maxBytes: Self.maxGitHubReleaseBytes) else {
-            return nil // non-200/malformed → pipeline B fallback per brief
+            return nil // non-200/malformed → page fallback / pipeline B per brief
         }
         let release: GitHubRelease
         do {
@@ -212,24 +277,90 @@ public struct ElectronSource: UpdateSource, Sendable {
         } catch {
             return nil
         }
-        // Asset named EXACTLY "latest-mac.yml" (documented choice; other yml
-        // archive variants are v1-skipped — see the file header).
-        guard let asset = release.assets?.first(where: { $0.name == "latest-mac.yml" }),
-              let assetURLString = asset.browserDownloadUrl?.trimmingCharacters(in: .whitespaces),
-              assetURLString.lowercased().hasPrefix("https://"),
-              let ymlURL = URL(string: assetURLString) else {
+        // Prefer the documented yml variants in order; the first usable asset wins.
+        for variant in Self.feedVariants {
+            guard let asset = release.assets?.first(where: { $0.name == variant }),
+                  let assetURLString = asset.browserDownloadUrl?.trimmingCharacters(in: .whitespaces),
+                  assetURLString.lowercased().hasPrefix("https://"),
+                  let ymlURL = URL(string: assetURLString) else {
+                continue
+            }
+            guard let ymlBody = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
+                continue
+            }
+            let latest = ElectronYaml.parseLatestMacYml(ymlBody)
+            if let claim = claim(
+                from: latest,
+                ymlOrigin: ymlURL,
+                releaseNotes: release.body,
+                releaseDate: GithubSource.releaseDate(from: release.publishedAt),
+                releaseNotesURL: release.htmlUrl.flatMap(URL.init(string:)),
+                isPrerelease: release.prerelease,
+                gitHubOwner: owner,
+                gitHubRepo: repo) { return claim }
+        }
+        return nil
+    }
+
+    private func claimFromGithubPage(owner: String, repo: String) async -> UpdateInfo? {
+        let escapedOwner = owner.addingPercentEncoding(withAllowedCharacters: .rfc3986PathSegment) ?? owner
+        let escapedRepo = repo.addingPercentEncoding(withAllowedCharacters: .rfc3986PathSegment) ?? repo
+        guard let latestURL = URL(string: "https://github.com/\(escapedOwner)/\(escapedRepo)/releases/latest") else {
             return nil
         }
-        guard let ymlBody = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
+        guard let page = await httpGetResponse(latestURL, accept: nil, maxBytes: Self.maxGitHubReleaseBytes),
+              page.response.statusCode == 200 else { return nil }
+        let html = String(decoding: page.data, as: UTF8.self)
+        guard let tag = GithubSource.tagFromReleasePage(finalURL: page.response.url, html: html) else {
             return nil
         }
-        let latest = ElectronYaml.parseLatestMacYml(ymlBody)
-        return claim(from: latest, ymlOrigin: ymlURL)
+        let encodedTag = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag
+        guard let assetsURL = URL(string: "https://github.com/\(escapedOwner)/\(escapedRepo)/releases/expanded_assets/\(encodedTag)") else {
+            return nil
+        }
+        guard let assetsPage = await httpGetResponse(assetsURL, accept: nil, maxBytes: Self.maxGitHubReleaseBytes),
+              assetsPage.response.statusCode == 200 else { return nil }
+        let assetsHTML = String(decoding: assetsPage.data, as: UTF8.self)
+        let assets = GithubSource.assetsFromExpandedHTML(assetsHTML, owner: owner, repo: repo, tag: tag)
+        let notes = GithubSource.releaseNotesFromHTML(html)
+        let releaseDate = GithubSource.releaseDate(from: GithubSource.releaseDateStringFromHTML(html))
+        let notesURL = URL(string: "https://github.com/\(owner)/\(repo)/releases/tag/\(encodedTag)")
+        let prerelease = GithubSource.isPrereleaseHTML(html)
+        for variant in Self.feedVariants {
+            guard let asset = assets.first(where: { $0.name == variant }),
+                  let raw = asset.browserDownloadUrl?.trimmingCharacters(in: .whitespaces),
+                  raw.lowercased().hasPrefix("https://"),
+                  let ymlURL = URL(string: raw) else { continue }
+            guard let ymlBody = await httpGet(ymlURL, accept: nil, maxBytes: Self.maxLatestMacYmlBytes) else {
+                continue
+            }
+            let latest = ElectronYaml.parseLatestMacYml(ymlBody)
+            if let claim = claim(
+                from: latest,
+                ymlOrigin: ymlURL,
+                releaseNotes: notes,
+                releaseDate: releaseDate,
+                releaseNotesURL: notesURL,
+                isPrerelease: prerelease,
+                gitHubOwner: owner,
+                gitHubRepo: repo) { return claim }
+        }
+        return nil
     }
 
     /// Builds the claim from parsed latest-mac.yml. `version` is REQUIRED —
     /// missing/blank version ⇒ nil (never synthesizes a version).
-    private func claim(from latest: LatestMacYml, ymlOrigin: URL) -> UpdateInfo? {
+    private func claim(
+        from latest: LatestMacYml,
+        ymlOrigin: URL,
+        releaseNotes: String? = nil,
+        releaseDate: Date? = nil,
+        releaseNotesURL: URL? = nil,
+        isPrerelease: Bool? = nil,
+        gitHubOwner: String? = nil,
+        gitHubRepo: String? = nil,
+        extraDetail: String? = nil
+    ) -> UpdateInfo? {
         guard let version = Self.clean(latest.version) else { return nil }
         // First files[] entry with a usable url (document-order pick; the
         // arch-matching refinement is a documented v1 limitation — the file
@@ -252,14 +383,20 @@ public struct ElectronSource: UpdateSource, Sendable {
             // verifies SHA-256, so electron claims are info+manual BY DESIGN.
             sha256Hex: nil,
             minimumSystemVersion: nil, // not carried by latest-mac.yml — honest nil
-            releaseDate: ElectronYaml.parseReleaseDate(latest.releaseDate),
-            releaseNotes: Self.clean(latest.releaseName),
+            releaseDate: ElectronYaml.parseReleaseDate(latest.releaseDate) ?? releaseDate,
+            releaseNotes: Self.clean(latest.releaseName) ?? releaseNotes,
+            releaseNotesURL: releaseNotesURL,
+            isPrerelease: isPrerelease == true ? true : nil,
+            gitHubOwner: gitHubOwner,
+            gitHubRepo: gitHubRepo,
             confidence: .medium,
             // Verbatim honesty note required by the lane brief (split into
             // parts to keep every source line lint-clean):
-            sourceDetail: Self.claimDetail(
-                provenance: "electron-builder metadata from \(origin);",
-                integrityClause: "only SHA-512 published upstream —")
+            sourceDetail: Self.appendingDetail(
+                Self.claimDetail(
+                    provenance: "electron-builder metadata from \(origin);",
+                    integrityClause: "only SHA-512 published upstream —"),
+                extraDetail ?? "")
         )
     }
 
@@ -366,19 +503,35 @@ public struct ElectronSource: UpdateSource, Sendable {
     /// networked paths of this source converge here so "failure ⇒ nil" holds
     /// structurally (CaskSource-style honest nil, never a throw).
     private func httpGet(_ url: URL, accept: String?, maxBytes: Int) async -> Data? {
+        guard let payload = await httpGetResponse(url, accept: accept, maxBytes: maxBytes),
+              (200..<300).contains(payload.response.statusCode) else { return nil }
+        return payload.data
+    }
+
+    private func httpGetResponse(
+        _ url: URL, accept: String?, maxBytes: Int
+    ) async -> (data: Data, response: HTTPURLResponse)? {
         var request = URLRequest(url: url)
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
 
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 15
-        configuration.timeoutIntervalForResource = 60
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        if let injected = injectedURLProtocolClasses {
-            configuration.protocolClasses = injected
+        let session: URLSession
+        let ownsSession: Bool
+        if let injectedSession {
+            session = injectedSession
+            ownsSession = false
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 15
+            configuration.timeoutIntervalForResource = 60
+            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+            if let injected = injectedURLProtocolClasses {
+                configuration.protocolClasses = injected
+            }
+            session = URLSession(configuration: configuration)
+            ownsSession = true
         }
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
+        defer { if ownsSession { session.finishTasksAndInvalidate() } }
 
         let payload: (data: Data, response: URLResponse)
         do {
@@ -390,9 +543,8 @@ public struct ElectronSource: UpdateSource, Sendable {
             return nil // network failure → honest nil
         }
         guard let http = payload.response as? HTTPURLResponse else { return nil }
-        guard (200..<300).contains(http.statusCode) else { return nil }
         guard payload.data.count <= maxBytes else { return nil }
-        return payload.data
+        return (payload.data, http)
     }
 
     // MARK: - Extraction helpers (internal for hermetic tests)
@@ -488,6 +640,17 @@ private struct GitHubRelease: Decodable {
         }
     }
     var assets: [Asset]?
+    var body: String?
+    var publishedAt: String?
+    var htmlUrl: String?
+    var prerelease: Bool?
+    enum CodingKeys: String, CodingKey {
+        case assets
+        case body
+        case publishedAt = "published_at"
+        case htmlUrl = "html_url"
+        case prerelease
+    }
 }
 
 private extension CharacterSet {

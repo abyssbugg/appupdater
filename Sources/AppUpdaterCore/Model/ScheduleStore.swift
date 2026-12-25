@@ -30,7 +30,12 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
     public var intervalMinutes: Int
     /// Skip a fire while on battery power (energy-aware policy, seam-injected
     /// probe in the engine; skipped fire reschedules, never cancels).
+    /// This is the auto-apply battery gate (MacUpdater safety floor).
     public var skipOnBattery: Bool
+    /// Pause scheduled checks while on battery power. Default false to match
+    /// Updatest (scheduled checks run on battery); auto-apply still honors
+    /// `skipOnBattery` independently.
+    public var pauseChecksOnBattery: Bool
     /// When a fire was missed (Mac asleep at nextFireAt), fire immediately on
     /// wake (Missed-scan catch-up). false = wait for the next future slot.
     public var onWakeCatchUp: Bool
@@ -55,21 +60,45 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
     /// See ``SchedulePolicy/activeWindowStartMinute``. End is EXCLUSIVE: a
     /// decision moment exactly at `activeWindowEndMinute` is outside the window.
     public var activeWindowEndMinute: Int?
+    /// Calendar cadence for the General settings picker: "manual", "daily",
+    /// "weekly", or "monthly". nil = legacy interval mode (intervalMinutes).
+    public var cadence: String?
+    /// Local minute-of-day (0...1439) for calendar cadence fires.
+    public var timeOfDayMinutes: Int?
 
     public init(
         intervalMinutes: Int = 240,
         skipOnBattery: Bool = true,
+        pauseChecksOnBattery: Bool = false,
         onWakeCatchUp: Bool = true,
         deferWhenOffline: Bool = false,
         activeWindowStartMinute: Int? = nil,
-        activeWindowEndMinute: Int? = nil
+        activeWindowEndMinute: Int? = nil,
+        cadence: String? = nil,
+        timeOfDayMinutes: Int? = nil
     ) {
         self.intervalMinutes = intervalMinutes
         self.skipOnBattery = skipOnBattery
+        self.pauseChecksOnBattery = pauseChecksOnBattery
         self.onWakeCatchUp = onWakeCatchUp
         self.deferWhenOffline = deferWhenOffline
         self.activeWindowStartMinute = activeWindowStartMinute
         self.activeWindowEndMinute = activeWindowEndMinute
+        self.cadence = cadence
+        self.timeOfDayMinutes = timeOfDayMinutes
+    }
+
+    /// True when a calendar cadence (daily/weekly/monthly) drives the schedule.
+    public var usesCalendarCadence: Bool {
+        guard let cadence else { return false }
+        return cadence == "daily" || cadence == "weekly" || cadence == "monthly"
+    }
+
+    /// True when the schedule is active: calendar cadence (daily/weekly/
+    /// monthly) or legacy interval mode. An explicit "manual" cadence is off.
+    public var isScheduled: Bool {
+        if cadence != nil { return usesCalendarCadence }
+        return intervalMinutes > 0
     }
 
     /// Decode tolerance (additive-contract requirement): policies persisted by
@@ -82,19 +111,25 @@ public struct SchedulePolicy: Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         intervalMinutes = try container.decode(Int.self, forKey: .intervalMinutes)
         skipOnBattery = try container.decode(Bool.self, forKey: .skipOnBattery)
+        pauseChecksOnBattery = try container.decodeIfPresent(Bool.self, forKey: .pauseChecksOnBattery) ?? false
         onWakeCatchUp = try container.decode(Bool.self, forKey: .onWakeCatchUp)
         deferWhenOffline = try container.decodeIfPresent(Bool.self, forKey: .deferWhenOffline) ?? false
         activeWindowStartMinute = try container.decodeIfPresent(Int.self, forKey: .activeWindowStartMinute)
         activeWindowEndMinute = try container.decodeIfPresent(Int.self, forKey: .activeWindowEndMinute)
+        cadence = try container.decodeIfPresent(String.self, forKey: .cadence)
+        timeOfDayMinutes = try container.decodeIfPresent(Int.self, forKey: .timeOfDayMinutes)
     }
 
     private enum CodingKeys: String, CodingKey {
         case intervalMinutes
         case skipOnBattery
+        case pauseChecksOnBattery
         case onWakeCatchUp
         case deferWhenOffline
         case activeWindowStartMinute
         case activeWindowEndMinute
+        case cadence
+        case timeOfDayMinutes
     }
 }
 

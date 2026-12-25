@@ -13,6 +13,24 @@ import Foundation
 public struct InstallPlanner: Sendable {
     public init() {}
 
+    /// UI-facing installability verdict derived from the SAME planner the
+    /// executor uses. `.installable` means `plan(app:update:)` succeeds;
+    /// `.refused` carries the honest reason (missing URL, non-HTTPS, missing
+    /// SHA-256/EdDSA proof, unsupported kind, ...).
+    public enum Installability: Equatable, Sendable {
+        case installable
+        case refused(reason: String)
+    }
+
+    public static func installability(app: InstalledApp, update: UpdateInfo) -> Installability {
+        do {
+            _ = try InstallPlanner().plan(app: app, update: update)
+            return .installable
+        } catch {
+            return .refused(reason: String(describing: error))
+        }
+    }
+
     /// The kind a plan assumes, derived from the download URL's path extension.
     /// Returns nil when the extension is not dmg/zip/pkg — planner shows the
     /// honest reason instead of guessing (tbz/tgz/bin stay refused outright).
@@ -71,8 +89,16 @@ public struct InstallPlanner: Sendable {
         }
 
         var warnings: [String] = []
-        if (update.sha256Hex ?? "").isEmpty {
+        let hasSha256 = !(update.sha256Hex ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasEdDSA = !(update.edSignature ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !(update.edPublicKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !hasSha256 && !hasEdDSA {
             throw InstallerError.sha256Missing(what: update.source.rawValue)
+        }
+        if !hasSha256 && hasEdDSA {
+            warnings.append(
+                "SHA-256 absent; artifact authenticity relies on the Sparkle EdDSA signature "
+                    + "verified against the installed app's SUPublicEDKey")
         }
         let oracle = VersionOracle()
         let installed = app.shortVersion ?? ""

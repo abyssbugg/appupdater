@@ -85,7 +85,7 @@ private let usage = """
 USAGE:
   appupdater-cli scan    [--dir PATH]... [--apps NAME[,NAME...] ] [--out FILE]
   appupdater-cli check   [--dir PATH]... [--apps NAME[,NAME...] ] [--out FILE]
-  appupdater-cli install [--apps NAME] --out FILE [--apply] [--relaunch] [--adopt] [--force]
+  appupdater-cli install [--apps NAME] --out FILE [--apply] [--relaunch] [--adopt] [--force] [--force-quit-running-apps]
   appupdater-cli security <app-path> [--out FILE]
   appupdater-cli brew-pins      [--out FILE]
   appupdater-cli brew-doctor    [--out FILE]
@@ -93,9 +93,13 @@ USAGE:
   appupdater-cli proxy show     [--out FILE]
   appupdater-cli rules-pack <file> --key <base64> [--apply] [--out FILE]
   appupdater-cli helper-status  [--out FILE]
+  appupdater-cli diagnostics    [--out FILE]
+  appupdater-cli benchmark      [--dir PATH]... [--out FILE]
+  appupdater-cli backups        [--out FILE]
+  appupdater-cli restore --backup ZIP [--to DIR] [--overwrite] [--allow-running] [--out FILE]
 
 scan   : enumerate installed apps (no network). Default roots are
-         /Applications plus your custom scan locations (unless --dir given).
+         /Applications and ~/Applications plus your custom scan locations (unless --dir given).
 check  : scan + live source lookups (cask > sparkle > mas > github; electron
          claims only when nothing stronger exists — locked precedence). A
          per-app manual pin (manual_sources.json) is consulted INSTEAD of
@@ -154,9 +158,14 @@ struct CliMain {
         var relaunchRequested = false
         var adoptRequested = false
         var forceRequested = false
+        var forceQuitRunningApps = false
         var securityPath: String?
         var packPath: String?
         var keyBase64: String?
+        var backupPath: String?
+        var restoreDestination: String?
+        var overwriteRequested = false
+        var allowRunningRequested = false
     }
 
     /// The full argument grammar: positional modes, glue modes (with their
@@ -206,12 +215,20 @@ struct CliMain {
                 }
                 index += 1
                 args.packPath = arguments[index]
-            case "helper-status", "brew-pins", "brew-doctor", "brew-index":
+            case "helper-status", "brew-pins", "brew-doctor", "brew-index", "diagnostics",
+                 "benchmark", "backups", "restore":
                 if positionalModeCount > 0 {
                     errLine("error: mode specified twice\n")
                     exit(2)
                 }
                 args.mode = arg
+                positionalModeCount += 1
+            case "--benchmark":
+                if positionalModeCount > 0 {
+                    errLine("error: mode specified twice\n")
+                    exit(2)
+                }
+                args.mode = "benchmark"
                 positionalModeCount += 1
             case "proxy":
                 if positionalModeCount > 0 {
@@ -249,6 +266,20 @@ struct CliMain {
                 args.adoptRequested = true
             case "--force":
                 args.forceRequested = true
+            case "--force-quit-running-apps":
+                args.forceQuitRunningApps = true
+            case "--backup":
+                guard index + 1 < arguments.count else { printUsage("missing value for --backup") }
+                index += 1
+                args.backupPath = arguments[index]
+            case "--to":
+                guard index + 1 < arguments.count else { printUsage("missing value for --to") }
+                index += 1
+                args.restoreDestination = arguments[index]
+            case "--overwrite":
+                args.overwriteRequested = true
+            case "--allow-running":
+                args.allowRunningRequested = true
             case "--key":
                 guard index + 1 < arguments.count else { printUsage("missing value for --key") }
                 index += 1
@@ -281,6 +312,21 @@ struct CliMain {
             printUsage("rules-pack requires --key <base64>: the SAME public key embedded in the app "
                 + "(its Info.plist SUPublicEDKey) — one trust domain; the CLI accepts no default key")
         }
+        if args.backupPath != nil, args.mode != "restore" {
+            printUsage("--backup applies to restore only")
+        }
+        if args.restoreDestination != nil, args.mode != "restore" {
+            printUsage("--to applies to restore only")
+        }
+        if args.overwriteRequested, args.mode != "restore" {
+            printUsage("--overwrite applies to restore only")
+        }
+        if args.allowRunningRequested, args.mode != "restore" {
+            printUsage("--allow-running applies to restore only")
+        }
+        if args.mode == "restore", args.backupPath == nil {
+            printUsage("restore requires --backup ZIP (a backup zip path; list them with `appupdater-cli backups`)")
+        }
         return args
     }
 
@@ -294,9 +340,14 @@ struct CliMain {
         let relaunchRequested = parsed.relaunchRequested
         let adoptRequested = parsed.adoptRequested
         let forceRequested = parsed.forceRequested
+        let forceQuitRunningApps = parsed.forceQuitRunningApps
         let securityPath = parsed.securityPath
         let packPath = parsed.packPath
         let keyBase64 = parsed.keyBase64
+        let backupPath = parsed.backupPath
+        let restoreDestination = parsed.restoreDestination
+        let overwriteRequested = parsed.overwriteRequested
+        let allowRunningRequested = parsed.allowRunningRequested
 
         let appSupport = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/AppUpdater", isDirectory: true)
@@ -307,7 +358,7 @@ struct CliMain {
         // override must stay exactly what the operator typed. A failed store
         // read is a loud stderr warning + /Applications-only continue.
         if dirs.isEmpty {
-            dirs = [URL(fileURLWithPath: "/Applications", isDirectory: true)]
+            dirs = DefaultScanRoots.roots()
             do {
                 for root in try ScanLocationStore(directory: appSupport).resolvedRoots() {
                     if let url = root.url {
@@ -333,6 +384,27 @@ struct CliMain {
                 packPath: packPath, keyBase64: keyBase64, apply: applyRequested,
                 appSupport: appSupport, outFile: outFile)
             {
+                return
+            }
+
+            if mode == "benchmark" {
+                let report = await BenchmarkHarness.run(scanDirectories: dirs)
+                try emit(report, outFile)
+                exit(report.passed ? 0 : 1)
+            }
+            if mode == "backups" {
+                let records = try BackupManager().listBackups(
+                    in: appSupport.appendingPathComponent("backups", isDirectory: true))
+                try emit(
+                    BackupsReport(mode: "backups", count: records.count, backups: records),
+                    outFile)
+                return
+            }
+            if mode == "restore" {
+                try await runRestore(
+                    backupPath: backupPath, destination: restoreDestination,
+                    overwrite: overwriteRequested, allowRunning: allowRunningRequested,
+                    appSupport: appSupport, outFile: outFile)
                 return
             }
 
@@ -390,10 +462,12 @@ struct CliMain {
             } else {
                 sources.append(CaskSource(session: cliSession))
             }
-            sources.append(SparkleSource())
+            let channelOverrides = (try? await ChannelOverrideStore(directory: appSupport).dictionary()) ?? [:]
+            sources.append(SparkleSource(session: cliSession, channelOverrides: channelOverrides))
             sources.append(MASSource(session: cliSession))
             sources.append(GithubSource(directory: appSupport, session: cliSession))
-            sources.append(ElectronSource())
+            sources.append(VendorAPISource(session: cliSession))
+            sources.append(ElectronSource(session: cliSession))
             // RULE-PACK WIRING (GAP #24, glue-wiring completion 2026-11-04):
             // the verified pack store feeds BOTH consumers — the cask-alias
             // fallback layer (built-ins first, pack additions after) and the
@@ -470,7 +544,9 @@ struct CliMain {
                 try? fm.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
                 try? fm.createDirectory(at: backupsRoot, withIntermediateDirectories: true)
 
-                let coordinator = InstallCoordinator()
+                let coordinator = InstallCoordinator(
+                    session: cliSession,
+                    allowForceQuit: forceQuitRunningApps)
                 let outcome = await coordinator.run(
                     plan, stagingRoot: stagingRoot, backupsRoot: backupsRoot,
                     relaunchRequested: relaunchRequested)
@@ -664,6 +740,58 @@ struct CliMain {
             outFile)
     }
 
+    /// `restore --backup ZIP [--to DIR] [--overwrite] [--allow-running]`:
+    /// real restore from a pre-swap backup zip. Without --to, the backup's
+    /// recorded original path (sidecar) is used; a backup with no recorded
+    /// path requires --to. Refusals (running app, occupied destination,
+    /// invalid archive) exit 3 with the reason; nothing is half-restored.
+    private static func runRestore(
+        backupPath: String?, destination: String?, overwrite: Bool, allowRunning: Bool,
+        appSupport: URL, outFile: String?
+    ) async throws {
+        guard let backupPath, !backupPath.isEmpty else {
+            printUsage("restore requires --backup ZIP")
+        }
+        let zipURL = URL(fileURLWithPath: backupPath)
+        let manager = BackupManager()
+        do {
+            let receipt: RestoreReceipt
+            if let destination, !destination.isEmpty {
+                let destinationRoot = URL(fileURLWithPath: destination, isDirectory: true)
+                receipt = try await manager.restore(
+                    zipURL: zipURL,
+                    to: destinationRoot,
+                    expectedBundleName: nil,
+                    allowRunning: allowRunning,
+                    allowOverwrite: overwrite)
+            } else {
+                let backupsRoot = appSupport.appendingPathComponent("backups", isDirectory: true)
+                let records = try manager.listBackups(in: backupsRoot)
+                let targetPath = zipURL.standardizedFileURL.path
+                guard let record = records.first(where: {
+                    $0.zipURL.standardizedFileURL.path == targetPath
+                        || $0.zipURL.lastPathComponent == zipURL.lastPathComponent
+                }) else {
+                    errLine(
+                        "restore refused: \(backupPath) is not a listed backup under \(backupsRoot.path) "
+                            + "— pass --to DIR to restore an arbitrary backup zip.\n")
+                    exit(3)
+                }
+                guard record.originalPath != nil else {
+                    errLine(
+                        "restore refused: backup has no recorded original path — pass --to DIR.\n")
+                    exit(3)
+                }
+                receipt = try await manager.restore(
+                    record: record, allowRunning: allowRunning, allowOverwrite: overwrite)
+            }
+            try emit(RestoreReport(mode: "restore", receipt: receipt), outFile)
+        } catch let error as RestoreError {
+            errLine("restore refused: \(error)\n")
+            exit(3)
+        }
+    }
+
     static func errLine(_ text: String) {
         if let utf8 = text.data(using: .utf8) {
             FileHandle.standardError.write(utf8)
@@ -712,6 +840,17 @@ struct ScanAppSummary: Codable, Hashable {
         hasSparkleFeed = !(app.sparkleFeedURL ?? "").isEmpty
         setapp = SetappClassification(SetappSupport.classify(bundlePath: app.path))
     }
+}
+
+struct BackupsReport: Codable {
+    var mode: String
+    var count: Int
+    var backups: [BackupRecord]
+}
+
+struct RestoreReport: Codable {
+    var mode: String
+    var receipt: RestoreReceipt
 }
 
 // MARK: - Encoder policy (deterministic reports)

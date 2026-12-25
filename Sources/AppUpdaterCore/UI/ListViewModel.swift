@@ -56,6 +56,8 @@ public enum ListViewModelError: Error, Sendable, CustomStringConvertible {
 public enum SortKey: Hashable, Sendable, CaseIterable {
     /// Name ascending (case-insensitive), stable id tie-break.
     case name
+    /// Name descending (case-insensitive), stable id tie-break.
+    case nameDescending
     /// Pending-update blocks first (`updateAvailable`), then name ascending.
     case updateFirst
     /// Check date descending (`InstalledApp.checkedAt`); never-checked rows
@@ -345,6 +347,8 @@ public final class ListViewModel: Sendable {
         switch sort {
         case .name:
             return { nameOrderBefore($0, $1) }
+        case .nameDescending:
+            return { nameOrderBefore($1, $0) }
         case .updateFirst:
             return { lhs, rhs in
                 if lhs.updateAvailable != rhs.updateAvailable {
