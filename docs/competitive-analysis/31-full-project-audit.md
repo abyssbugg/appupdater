@@ -3,7 +3,7 @@
 > **Post-audit update (2026-12-25):** the parity branch has since advanced past `c557bd7` — the 5-file WIP noted in §2 was committed as `2ed162c` (custom mas path honored by MAS actions + environment probe), and the MAS CLI update flow now implements Updatest's two-way behavior (direct Terminal run when terminal alerts are suppressed; otherwise a Run in Terminal / Copy Command confirmation; App Store fallback). The audit's findings and recommendations otherwise stand.
 
 
-**Scope:** the entire AppUpdater project, audited read-only end to end: `main` @ `2bb02f9` and the parity branch `feat/updatest-parity-closeout` @ `c557bd7` (PR #4 head), all 262 Swift files / ~73,960 LOC, the test corpus, CI, release plumbing, docs corpus, and the external toolchains (Codacy, CircleCI). Nothing was modified, built, or run beyond read-only analysis. Companion documents: [25-updatest-deep-study.md](25-updatest-deep-study.md) (§18 resolved unknowns, §19 residual list), [30-parity-closeout.md](30-parity-closeout.md) (parity branch's own evidence).
+**Scope:** the entire Appver project, audited read-only end to end: `main` @ `2bb02f9` and the parity branch `feat/updatest-parity-closeout` @ `c557bd7` (PR #4 head), all 262 Swift files / ~73,960 LOC, the test corpus, CI, release plumbing, docs corpus, and the external toolchains (Codacy, CircleCI). Nothing was modified, built, or run beyond read-only analysis. Companion documents: [25-updatest-deep-study.md](25-updatest-deep-study.md) (§18 resolved unknowns, §19 residual list), [30-parity-closeout.md](30-parity-closeout.md) (parity branch's own evidence).
 
 ---
 
@@ -24,7 +24,7 @@ The project is in the strongest shape of its life. The parity branch has closed 
 
 ## 3. Architecture map (branch tip)
 
-262 Swift files, ~73,960 LOC. `AppUpdaterCore` is the zero-UI engine; `AppUpdaterApp` the SwiftUI+AppKit shell; `appupdater-cli` the automation surface.
+262 Swift files, ~73,960 LOC. `AppverCore` is the zero-UI engine; `AppverApp` the SwiftUI+AppKit shell; `appver-cli` the automation surface.
 
 | Module | Files | LOC | Role |
 |---|---|---|---|
@@ -42,8 +42,8 @@ The project is in the strongest shape of its life. The parity branch has closed 
 | `VendorWatch/` | 2 | 542 | Vendor-installer staging + post-install rescan |
 | `SecurityPanel/` | 2 | 678 | codesign/spctl display surface |
 | `Candidates/`, `Rules/`, `Migration/`, `Notifications/`, `Model/`, `Manual/`, `Terminal/`, `Benchmark/`, `UI/` | 18 | ~4,500 | Candidate filter, rule/tag packs, settings-migration envelope, notifications, models, manual pins, terminal handoff, benchmark harness, menu data |
-| `AppUpdaterApp/` (+43 Views) | 63 | ~16,600 | State orchestrators (AppState + 10 extensions), Updatest-style UI (sidebar/tabs/detail/settings/welcome), UpdateQueue, Sparkle self-update, seam router |
-| `appupdater-cli/` | 2 | 1,540 | Verbs: scan, check, install (--apply/--dry-run), security, rules-pack, helper-status, brew-pins/doctor/index, diagnostics, benchmark, backups, restore |
+| `AppverApp/` (+43 Views) | 63 | ~16,600 | State orchestrators (AppState + 10 extensions), Updatest-style UI (sidebar/tabs/detail/settings/welcome), UpdateQueue, Sparkle self-update, seam router |
+| `appver-cli/` | 2 | 1,540 | Verbs: scan, check, install (--apply/--dry-run), security, rules-pack, helper-status, brew-pins/doctor/index, diagnostics, benchmark, backups, restore |
 
 ## 4. The install chain (audited, step by step)
 

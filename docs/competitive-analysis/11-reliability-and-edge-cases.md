@@ -1,11 +1,11 @@
 # 11 — Reliability and Edge Cases (Phase 10)
 
-**Scope:** Failure modes, edge cases, and robustness of AppUpdater vs Updatest/MacUpdater, with a test/verification matrix.
+**Scope:** Failure modes, edge cases, and robustness of Appver vs Updatest/MacUpdater, with a test/verification matrix.
 **Evidence:** E-005, E-006, E-011, E-012, E-013, E-014, E-015, E-016, E-017, E-018, E-019, E-020, E-023, E-025, E-028, E-031, E-035
 
 ## 1. Edge-case matrix
 
-| Case | AppUpdater behavior | Updatest behavior | MacUpdater behavior | Status |
+| Case | Appver behavior | Updatest behavior | MacUpdater behavior | Status |
 |---|---|---|---|---|
 | MAS app installed | Receipt path wrong → unknown | appStore source → current | Tracks → current | **BUG (P0)** |
 | Current Sparkle-only app | Source returns nil → unknown | sparkle source shows installed version → current | current | **BUG (P0)** |
@@ -43,7 +43,7 @@
 
 - **Updatest:** `launch_snapshot.json` (68 apps, 205 formulae, system updates), `brew_api_cache.json` (~20 MB) + ETag, `formula_deprecation_cache.json`, `github_etag_cache.json`, `github_repository_cache.json`, `updatest_network_cache.json` (11 bundle IDs), `app_preferences.json` (122 per-app entries with notes/stableId), `Cache.db` (E-005, E-022, E-024, E-030). Caching is extensive; no crash logs observed.
 - **MacUpdater:** `savedAppInfo3.plist` (70 records, 0 flagged updates, ut counts 5:52/2:8/1:5/0:5, su True 8), `persistentCache.dict`, `MacUpdater.log` 1.6 MB with "finished scanning 70 apps in 11 seconds" and 44 seconds, "assertion failed AppScanHelper" errors, XPC `testConnection` error, domains corecode.io/devmate/grammarly/tailscale/github (E-006, E-023, E-025). Discontinued 2026-01-01; DB server until 2026-12-31 (E-035).
-- **AppUpdater:** 920 tests / 80 suites green (E-028); hermetic real-disk fixture tests for install coordinator; refusal paths byte-identical; no crash reports in prior audit; no telemetry/crash reporter.
+- **Appver:** 920 tests / 80 suites green (E-028); hermetic real-disk fixture tests for install coordinator; refusal paths byte-identical; no crash reports in prior audit; no telemetry/crash reporter.
 
 ## 3. Test coverage gaps (from E-028 and source review)
 
@@ -61,7 +61,7 @@ Missing tests for: Parallels hyphen build, Brave scheme, demo suffix policy, sem
 
 ## 5. Confidence and unknowns
 
-- VERIFIED: all AppUpdater behaviors cited from source/tests; competitor storage/log contents.
+- VERIFIED: all Appver behaviors cited from source/tests; competitor storage/log contents.
 - INFERRED: competitor handling of edge cases not directly observed.
 - UNTESTED: live install/rollback/auto-apply/network-failure behavior for all three products.
 - UNKNOWN: Updatest/MacUpdater signature verification and timeout policies.

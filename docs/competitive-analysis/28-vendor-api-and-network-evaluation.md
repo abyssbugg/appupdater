@@ -5,7 +5,7 @@
 
 ## 1. What shipped
 
-`Sources/AppUpdaterCore/UpdateSources/VendorAPI/VendorAPISource.swift` adds a
+`Sources/AppverCore/UpdateSources/VendorAPI/VendorAPISource.swift` adds a
 serverless vendor-API adapter for the vendor-API parity apps whose vendor
 publishes the **app itself** as public GitHub Releases:
 
@@ -42,10 +42,10 @@ Behavior:
 - `sourceDetail` states `Vendor API (public GitHub Releases): owner/repo — channel …`
   and notes when no macOS asset exists in the release.
 - Wired into both the app source roster (`AppState+GlueSupport.checkSources`)
-  and the CLI roster (`appupdater-cli check`), after the existing GitHub source
+  and the CLI roster (`appver-cli check`), after the existing GitHub source
   and before Electron. Unknown apps make zero requests.
 
-Tests: `Tests/AppUpdaterCoreTests/VendorAPISourceTests.swift` — 7 tests
+Tests: `Tests/AppverCoreTests/VendorAPISourceTests.swift` — 7 tests
 (Ghostty stable + build parse, T3 nightly selection, T3 stable skips nightly,
 ego lite is not matched by the skill-package repo, unparseable `latest` tag is
 skipped, unknown app makes no request, HTTP 500 throws honestly). All pass.

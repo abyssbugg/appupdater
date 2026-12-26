@@ -1,6 +1,6 @@
-# 13 — AppUpdater Code Review (Phase 11)
+# 13 — Appver Code Review (Phase 11)
 
-**Scope:** Defect and risk review of AppUpdater source at HEAD `2bb02f9`, focused on correctness, security, reliability, and maintainability. No source changes made.
+**Scope:** Defect and risk review of Appver source at HEAD `2bb02f9`, focused on correctness, security, reliability, and maintainability. No source changes made.
 **Evidence:** E-011, E-012, E-013, E-014, E-015, E-016, E-017, E-018, E-019, E-020, E-028, E-038
 
 ## 1. Severity summary
@@ -15,13 +15,13 @@
 ## 2. P0 findings
 
 ### CR-01 — MAS receipt path wrong; MAS source never runs
-- **File:** `Sources/AppUpdaterCore/Scan/Scanner.swift`
+- **File:** `Sources/AppverCore/Scan/Scanner.swift`
 - **Evidence:** E-018. Checks `Contents/_MASReceipt/_MASReceipt`; real path is `Contents/_MASReceipt/receipt`.
 - **Impact:** zero `isMacAppStore=true` in scan.json; `MASSource` dead; 5 apps unknown vs competitors current.
 - **Fix:** check `receipt` (fallback `_MASReceipt` for legacy); add fixture test with real receipt layout; verify `MASSource` runs end-to-end.
 
 ### CR-02 — Sparkle current apps reported unknown
-- **File:** `Sources/AppUpdaterCore/UpdateSources/Sparkle/SparkleSource.swift`, `AppcastParser.swift`
+- **File:** `Sources/AppverCore/UpdateSources/Sparkle/SparkleSource.swift`, `AppcastParser.swift`
 - **Evidence:** E-013, E-019. `selectNewest` filters strictly-newer items; source returns nil when none → zero candidates → verdict unknown.
 - **Impact:** AdGuard, Codenotch, FreeMilk, VigilPC unknown; source attribution lost for all current Sparkle apps.
 - **Fix:** return newest admissible item regardless of comparison; let `VersionOracle` classify current/update.

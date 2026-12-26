@@ -1,6 +1,6 @@
 gap: electron-source — lane evidence
 ==============================================================
-worktree : /Users/datamatics/dev/appupdater/.worktrees/electron-source
+worktree : /Users/datamatics/dev/appver/.worktrees/electron-source
 branch   : gap/electron-source (from main)
 date     : 2026-10-27
 lane     : GAP-ANALYSIS #4 — Electron source (app-update.yml + asar fallback)
@@ -8,19 +8,19 @@ status   : ALL GATE LINES GREEN (below, verbatim) — 3 sequential full runs
 
 WHAT LANDED
 --------------------------------------------------------------
-- Sources/AppUpdaterCore/UpdateSources/Electron/ElectronSource.swift
+- Sources/AppverCore/UpdateSources/Electron/ElectronSource.swift
   `public struct ElectronSource: UpdateSource, Sendable`, SourceKind
   `.unknown` (ok-lane rationale documented in-file: the engine sorts unknown
   LAST and VersionOracle surfaces unknown claims ONLY when no cask/sparkle/
   mas/github candidate exists — matching Updatest's framing that these apps
   "update themselves when launched").
-- Sources/AppUpdaterCore/UpdateSources/Electron/ElectronYaml.swift
+- Sources/AppverCore/UpdateSources/Electron/ElectronYaml.swift
   minimal flat-key reader for app-update.yml (provider/owner/repo/url/channel)
   + latest-mac.yml (version REQUIRED / files[]{url,sha512,size} / path /
   sha512 / releaseName / releaseDate) + ISO8601-first tolerant releaseDate.
-- Sources/AppUpdaterCore/UpdateSources/Electron/AsarReader.swift
+- Sources/AppverCore/UpdateSources/Electron/AsarReader.swift
   READ-ONLY asar header parse + bounded member slice (verified layout below).
-- Tests/AppUpdaterCoreTests/ElectronSourceTests.swift
+- Tests/AppverCoreTests/ElectronSourceTests.swift
   23 hermetic tests (Swift Testing, URLProtocol stubs, unique per-process
   temp bundle fixtures, synthesized real-layout asar writer).
 
@@ -124,7 +124,7 @@ LIVE net probes (read-only, one-shot, for fixture shape ground truth):
     latest-mac.yml → HTTP NoSuchKey (GCS layout differs) — evidence that
     an honest 404 → Pipeline-B/nil path is REQUIRED, not theoretical.
   - https://api.github.com/repos/stablyai/orca/releases/latest (UA
-    AppUpdater/0.1 (macOS), Accept vnd.github.v3+json) → HTTP 200; field
+    Appver/0.1 (macOS), Accept vnd.github.v3+json) → HTTP 200; field
     names pinned (tag_name, published_at, assets[].name,
     assets[].browser_download_url, assets[].digest); NOTE its asset list
     contained NO "latest-mac.yml" (draft releaseType: yml lives elsewhere)
@@ -133,8 +133,8 @@ LIVE net probes (read-only, one-shot, for fixture shape ground truth):
 VERBATIM GATE OUTPUTS
 --------------------------------------------------------------
 $ swift build 2>&1 | tail -3
-    [27 / 28] appupdater-cli-product
-    [27 / 28] AppUpdaterApp-product
+    [27 / 28] appver-cli-product
+    [27 / 28] AppverApp-product
     Build complete! (2.38 sec)
 
 $ swift test 2>&1 | tail -6        (THREE sequential runs, all identical count)
@@ -198,11 +198,11 @@ SWIFTLINT / HOUSE RULES
   claimDetail(provenance:integrityClause:) parts (byte-identical text).
 - Swift Testing only; #require used for optional unwrapping; zero network
   asserted via recorded-request counts; unique temp root
-  (appupdater-electron-<UUID>) per process — ledger rules honored.
+  (appver-electron-<UUID>) per process — ledger rules honored.
 
 FILE OWNERSHIP PROOF (git status --short at close)
 --------------------------------------------------------------
-?? Sources/AppUpdaterCore/UpdateSources/Electron/
-?? Tests/AppUpdaterCoreTests/ElectronSourceTests.swift
+?? Sources/AppverCore/UpdateSources/Electron/
+?? Tests/AppverCoreTests/ElectronSourceTests.swift
 (→ after commit: the three Source files + test file + this evidence file
 ONLY; no shared file touched. Package.swift, AppModels, engine: UNTOUCHED.)

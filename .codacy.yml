@@ -1,5 +1,5 @@
 ---
-# Codacy cloud configuration — AppUpdater
+# Codacy cloud configuration — Appver
 #
 # Codacy Cloud only reads a dot-prefixed file at the repository root:
 # `.codacy.yml` or `.codacy.yaml`. The previous `codacy.yml` was not detected

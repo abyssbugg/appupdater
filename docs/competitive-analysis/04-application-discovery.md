@@ -1,11 +1,11 @@
 # 04 — Application Discovery Analysis (Phase 3)
 
-**Scope:** How AppUpdater, Updatest, and MacUpdater discover installed applications and other software; what each inventory contains; where the inventories diverge.
+**Scope:** How Appver, Updatest, and MacUpdater discover installed applications and other software; what each inventory contains; where the inventories diverge.
 **Evidence:** E-002, E-005, E-006, E-011, E-012, E-013, E-018, E-022, E-023, E-031, E-038, E-039
 
 ## 1. Discovery mechanisms compared
 
-| Aspect | AppUpdater (ours) | Updatest 3.1.3 | MacUpdater 3.5.0 |
+| Aspect | Appver (ours) | Updatest 3.1.3 | MacUpdater 3.5.0 |
 |---|---|---|---|
 | Default scan roots | UI/AppState default: `/Applications` only; CLI default: `/Applications` + configured custom locations | `/Applications` + `~/Applications` (observed 68 apps incl. ChatGPT, ChatGPT Go, ChatGPT Ollama, Claude Code URL Handler) | `/Applications` + `~/Applications` + non-app software (observed 70 records incl. temurin-27 JDK, Open in ZCode.workflow) |
 | Recursion | Non-recursive; `.app` bundles only | Recursive app discovery (INFERRED from inventory); also Homebrew formulae (205) and system updates in launch snapshot | Recursive app discovery (INFERRED); also non-app software list (bundled docs) |
@@ -104,7 +104,7 @@ Ours: 65 apps from `/Applications` (CLI scan, E-012). Updatest: 68 apps (E-022).
 
 ## 4. Verdict distribution and coverage
 
-| Metric | AppUpdater | Updatest | MacUpdater |
+| Metric | Appver | Updatest | MacUpdater |
 |---|---|---|---|
 | Apps inventoried | 65 | 68 | 70 records |
 | Apps with at least one source candidate | 46 (45 current + 1 update) | 63 of 68 (5 no source: CactusVPN, IceHub, IDmelon, Mloca, Xcode) | 65 of 70 (5 no source: Safari excluded; CactusVPN/IceHub/IDmelon/Mloca/Xcode listed with version but no update) |

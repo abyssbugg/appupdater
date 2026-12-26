@@ -1,6 +1,6 @@
 # 23 — Unknowns and Limitations
 
-**Scope:** Honest record of what this analysis could not verify, what was inferred, and what remains unknown about competitors and AppUpdater.
+**Scope:** Honest record of what this analysis could not verify, what was inferred, and what remains unknown about competitors and Appver.
 **Evidence:** E-001, E-003–E-011, E-021, E-026, E-031, E-033, E-035, E-050
 
 ## 1. Method limitations
@@ -9,8 +9,8 @@
 2. **No competitor source code.** Findings use bundle metadata, linked frameworks, bundled resources/docs, local storage, logs, published docs, and observable behavior. No decompilation or code copying.
 3. **No installs/downloads/rollbacks.** All runtime install, download, rollback, and auto-apply behavior is UNTESTED for all three products. Installer findings are from source review and existing hermetic tests.
 4. **Network instability.** GitHub Pages / formulae.brew.sh connections stalled (TCP SYN_SENT; E-020), inflating CLI check times (69.17 s / 65.3 s) and possibly affecting live lookups. Check timings are not a healthy-network baseline.
-5. **No AppUpdater build this session.** `build/` absent (E-033); `swift test` was run (920/80 green), but `swift build`, `swiftlint`, bundle assembly, codesign, and live launch were not re-run. Prior audit evidence (E-037) is cited for those gates.
-6. **No source changes.** Per user instruction, no AppUpdater source/test/script files were modified (E-050). All recommendations are proposals.
+5. **No Appver build this session.** `build/` absent (E-033); `swift test` was run (920/80 green), but `swift build`, `swiftlint`, bundle assembly, codesign, and live launch were not re-run. Prior audit evidence (E-037) is cited for those gates.
+6. **No source changes.** Per user instruction, no Appver source/test/script files were modified (E-050). All recommendations are proposals.
 
 ## 2. Competitor unknowns
 
@@ -34,7 +34,7 @@
 - XPC/AppScanHelper errors in log (E-006) — impact unknown.
 - Current UI state (not captured this session).
 
-## 3. AppUpdater unknowns
+## 3. Appver unknowns
 
 - Whether prior UI P0 issues (doc leak, "all up to date" vs "not checked"; E-009) were fixed after 2026-10-29 — source review did not re-verify the rendered UI.
 - Root cause of ByteRover Electron gap: feed URLs all 404 (E-041); Updatest still reports electron 4.2.0 current — likely cached/asar attribution; exact mechanism unknown.
@@ -44,7 +44,7 @@
 - Per-suite test counts (only total 920/80 verified).
 - Healthy-network check time and install timings.
 - Whether `build/` assembly and lint gates still pass at HEAD (not re-run).
-- Whether any AppUpdater source changes exist outside this worktree (git status clean at start; E-029).
+- Whether any Appver source changes exist outside this worktree (git status clean at start; E-029).
 
 ## 4. Environment and data limitations
 
@@ -57,7 +57,7 @@
 
 - All downloads, installs, updates, uninstalls, rollbacks, auto-apply runs.
 - Competitor launch time, memory, CPU, battery, network bytes.
-- AppUpdater launch time, memory, CPU, install duration.
+- Appver launch time, memory, CPU, install duration.
 - UI keyboard navigation, accessibility flows, localization.
 - Signature/EdDSA verification (not implemented yet).
 - Timeout/cancellation behavior (not implemented yet).
@@ -78,7 +78,7 @@
 
 ## 7. Confidence statement
 
-Every substantive claim in this analysis carries an evidence ID and confidence label. Where evidence was unavailable, the item is marked UNKNOWN or UNTESTED rather than guessed. The analysis is read-only and did not modify AppUpdater source, competitor bundles, or system state.
+Every substantive claim in this analysis carries an evidence ID and confidence label. Where evidence was unavailable, the item is marked UNKNOWN or UNTESTED rather than guessed. The analysis is read-only and did not modify Appver source, competitor bundles, or system state.
 
 ## Live UI update — 2026-12-22 (E-051, E-052)
 
@@ -87,7 +87,7 @@ Accessibility permission was granted after the initial pass; both apps were insp
 ## Addendum — 2026-12-24
 
 - **Live UI limitation resolved:** Accessibility permission was granted; Updatest and MacUpdater were inspected live on 2026-12-22 (E-051, E-052). Remaining live gaps: Updatest full inventory count not enumerated (tree truncated at 219); MacUpdater row enumeration truncated at 544 (1500 ms AX limit); owner was interacting with Updatest during capture (paused once, no actions taken).
-- **UI P0s resolved in source:** prior doc leak and "all up to date" contradiction are fixed in source (E-061); live AppUpdater UI not re-verified because `build/` is absent.
+- **UI P0s resolved in source:** prior doc leak and "all up to date" contradiction are fixed in source (E-061); live Appver UI not re-verified because `build/` is absent.
 - **New unknowns:** whether Updatest Network crowd data can be replicated serverlessly without copying proprietary data; exact Updatest "Verified installs" security model (unobservable); whether Apple Developer enrollment will be pursued (notarization abandoned per locked decision 9; affects helper activation); exact Updatest full inventory count; whether MacUpdater's 0 updates reflects genuine currency or discontinued DB staleness.
 - **Audit B claims not fully reproduced:** "28 sampled MacUpdater rows / 7 Updatest rows match on-disk names" (we verified counts and visible rows, not the full sample); "ChatGPT MAS multi-track 1.2026.342 ≠ 26.1215.x" (ChatGPT is in ~/Applications; Updatest Network reports 26.1215.x; MAS multi-track not independently re-verified); "Updatest Network never supplies download links" (INFERRED from Open... semantics + strings, no direct doc quote).
 - **No builds/tests/installs** were run in either audit; all runtime install/download/rollback behavior remains UNTESTED.

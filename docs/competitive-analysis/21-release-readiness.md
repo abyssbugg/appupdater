@@ -1,6 +1,6 @@
 # 21 — Release Readiness (Phase 13)
 
-**Scope:** Assessment of AppUpdater's readiness for a public release, based on code review, tests, security floor, UI honesty, and competitor benchmarks.
+**Scope:** Assessment of Appver's readiness for a public release, based on code review, tests, security floor, UI honesty, and competitor benchmarks.
 **Evidence:** E-011–E-020, E-028, E-033, E-035, E-037, E-039
 
 ## 1. Readiness verdict

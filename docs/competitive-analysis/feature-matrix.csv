@@ -1,4 +1,4 @@
-Feature,Category,AppUpdater,Updatest,MacUpdater,Gap/Priority,Evidence
+Feature,Category,Appver,Updatest,MacUpdater,Gap/Priority,Evidence
 App discovery,Scan /Applications,Yes,Yes,Yes,Parity,"E-012,E-022,E-023"
 App discovery,Scan ~/Applications,No (not default),Yes,Yes,P1 gap,"E-013,E-022,E-023"
 App discovery,Custom scan locations,Yes,Unknown,Unknown,Advantage,E-019

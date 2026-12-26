@@ -23,7 +23,7 @@
 | T5 | Cask artifact + feed coverage | `CaskResponse.swift:42-50,110-115`; `FeedDerivation.swift:41-42` | Grammarly object target + feed; ExpressVPN installer artifact; FeedDerivationTests | Grammarly current via sparkle 1.219.1; ExpressVPN current via cask 14.4.0 |
 | T6 | Electron variants + explicit outcomes | `ElectronSource.swift:17-21,163-188` | ElectronSourceTests variants; ByteRover live | Try latest-mac.yml/-arm64/-universal/RELEASES.json; 404 → explicit failure/attribution; ByteRover current or explicit reason |
 | T7 | GitHub bundle-link discovery | `GithubSource.swift:24-26` | GithubSourceTests; Tern/magpie live | Tern and magpie current via GitHub (magpie 0.1.7117) |
-| T8 | Golden 65-app inventory suite | `Tests/AppUpdaterCoreTests/GoldenInventoryTests.swift` (new) | 65-app fixture + synthetic edge bundles | CI catches verdict regressions; zero false positives/negatives; unknown only for no-source apps |
+| T8 | Golden 65-app inventory suite | `Tests/AppverCoreTests/GoldenInventoryTests.swift` (new) | 65-app fixture + synthetic edge bundles | CI catches verdict regressions; zero false positives/negatives; unknown only for no-source apps |
 
 **M1 exit:** live check on this Mac matches or beats Updatest/MacUpdater on the 65-app inventory (no false positives; no missed updates among public sources; unknown only for no-source apps).
 

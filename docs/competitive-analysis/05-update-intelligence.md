@@ -5,7 +5,7 @@
 
 ## 1. Source strategies compared
 
-| Source | AppUpdater | Updatest 3.1.3 | MacUpdater 3.5.0 |
+| Source | Appver | Updatest 3.1.3 | MacUpdater 3.5.0 |
 |---|---|---|---|
 | Mac App Store (iTunes lookup) | Implemented (`MASSource` + `ITunesLookup`, country=US) but **never runs** due to receipt bug | `appStore` source observed on 5+ apps | Tracks MAS apps (ut counts 1/2) |
 | Homebrew Cask JSON index | `CaskIndexSource` + `CaskIndexStore` (cached, ETag revalidation); alias table (14 tokens) | `homebrew` / `homebrewCatalog` sources observed | DB-backed (Tier-1 >6,500 apps, Tier-2 >100,000 apps per bundled docs) |
@@ -21,7 +21,7 @@
 
 ## 2. Source precedence and matching
 
-### AppUpdater
+### Appver
 - Precedence: manual pin > MAS > cask > Sparkle > GitHub > Electron (least-trusted, consulted only when no other candidate exists and strictly newer).
 - Cask matching: token/name/artifact matching + `CaskMatching.bundleIdentifiersContradict` (rejects casks whose declared `quit` bundle IDs share no vendor prefix with installed ID). **Gap:** only reads `quit` bundle IDs; casks declaring none match by artifact name alone → Orca false match (E-015) and Muse wrong cask (cask `muse` 4.0 vs installed 18.2, E-013).
 - Cask artifact parsing: `CaskJSONValue.collectStrings` ignores object-form targets (`{"target":"Grammarly Desktop.app"}`) → Grammarly artifact miss (E-016).

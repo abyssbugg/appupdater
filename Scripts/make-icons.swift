@@ -1,4 +1,4 @@
-// make-icons.swift — generates AppUpdater's icon set (app icon .icns + menu-bar
+// make-icons.swift — generates Appver's icon set (app icon .icns + menu-bar
 // template PNG) from ONE glyph so the two visibly match:
 //
 //   App icon   — macOS Big Sur+ squircle (corner radius 22.37%), blue vertical

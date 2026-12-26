@@ -1,6 +1,6 @@
-# 12 — AppUpdater Own-Application Architecture (Phase 11)
+# 12 — Appver Own-Application Architecture (Phase 11)
 
-**Scope:** Structural review of the AppUpdater repository at HEAD `2bb02f9`: targets, modules, data flow, persistence, concurrency, security boundaries, and dependencies.
+**Scope:** Structural review of the Appver repository at HEAD `2bb02f9`: targets, modules, data flow, persistence, concurrency, security boundaries, and dependencies.
 **Evidence:** E-011, E-019, E-028, E-029, E-033, E-037, E-038
 
 ## 1. Repository shape
@@ -17,10 +17,10 @@
 
 ### Targets (Package.swift)
 
-1. **AppUpdaterCore** (library, dependency-free by design) — engine, sources, installer, schedule, rules, security panel, storefront, proxy, notifications, privileged-helper protocol/gate, terminal, vendor watch, migration, UI view-models.
-2. **AppUpdaterApp** (executable, depends on Core + Sparkle) — SwiftUI/AppKit shell, AppState orchestrator, views, menu bar, settings sheets, self-update.
-3. **appupdater-cli** (executable, depends on Core) — `scan`, `check`, `install` (dry-run + `--apply`), `security`, `brew-*`, `proxy` commands; honest JSON reports.
-4. **AppUpdaterCoreTests** — Swift Testing suites (XCTest discovery broken on this toolchain, gotcha ledger).
+1. **AppverCore** (library, dependency-free by design) — engine, sources, installer, schedule, rules, security panel, storefront, proxy, notifications, privileged-helper protocol/gate, terminal, vendor watch, migration, UI view-models.
+2. **AppverApp** (executable, depends on Core + Sparkle) — SwiftUI/AppKit shell, AppState orchestrator, views, menu bar, settings sheets, self-update.
+3. **appver-cli** (executable, depends on Core) — `scan`, `check`, `install` (dry-run + `--apply`), `security`, `brew-*`, `proxy` commands; honest JSON reports.
+4. **AppverCoreTests** — Swift Testing suites (XCTest discovery broken on this toolchain, gotcha ledger).
 
 ## 2. Core module map
 
@@ -53,7 +53,7 @@
 | Area | Files (lines) | Responsibility |
 |---|---|---|
 | State | `AppState.swift` (986), `AppState+Adopt.swift` (35), `+CheckCache.swift` (58), `+Decision14.swift` (111), `+GlueSupport.swift` (280), `+Install.swift` (66), `+Polish.swift` (173), `AppUIStateStores.swift` (212) | Orchestrator: scan, check, install, schedule, auto-apply, notifications, proxy, rules |
-| App | `AppUpdaterApp.swift` (76), `SelfUpdateCoordinator.swift` (30), `SeamRouter.swift` (68), `ProxySession.swift` (143), `NotificationResponseDelegate.swift` (61) | Scenes, Sparkle self-update, seams, proxy session, notification delegate |
+| App | `AppverApp.swift` (76), `SelfUpdateCoordinator.swift` (30), `SeamRouter.swift` (68), `ProxySession.swift` (143), `NotificationResponseDelegate.swift` (61) | Scenes, Sparkle self-update, seams, proxy session, notification delegate |
 | Views | `Main/MainWindowView.swift` (306), `AppListPane.swift` (387), `AppDetailPane.swift` (436), `DetailUpdateStatus.swift` (98), `MainShared.swift` (157), `MenuBarView.swift` (117), `ScheduleSettingsView.swift` (167), `SecurityPanelCard.swift` (455), `GluePanels.swift` (427), `BrewPinsSheet.swift` (380), `HelperStatusSheet.swift` (112), `LocationSettingsView.swift` (188), `ManualSourceSheet.swift` (258), `ProxySettingsSheet.swift` (419), `RulePacksSheet.swift` (104), `WelcomeTourView.swift` (102) | UI surfaces |
 | CLI | `Main.swift` (727), `GlueCLI.swift` (668) | Command parsing, JSON reports, glue commands |
 
@@ -88,7 +88,7 @@ flowchart LR
 
 | Store | Location | Notes |
 |---|---|---|
-| Cask index cache | `~/Library/Application Support/AppUpdater/cask.json` | ETag revalidation; 15 s connect / 300 s resource timeouts |
+| Cask index cache | `~/Library/Application Support/Appver/cask.json` | ETag revalidation; 15 s connect / 300 s resource timeouts |
 | Check cache | `CheckCacheStore` (in-memory/file) | Carry-over across scans |
 | Schedule | `ScheduleFileStore` (`schedule.json`) | lastFireAt, lastFireWasCatchUp, appsChecked |
 | Rules | `RuleStore` (`rules.json`) | Atomic save via stage-then-swap |

@@ -1,6 +1,6 @@
 # 16 — Target Architecture (Phase 13)
 
-**Scope:** Recommended target architecture for AppUpdater to close gaps, enforce the security floor, and reach competitor parity while preserving its differentiators.
+**Scope:** Recommended target architecture for Appver to close gaps, enforce the security floor, and reach competitor parity while preserving its differentiators.
 **Evidence:** E-011, E-013–E-020, E-028, E-038; locked decisions in AGENTS.md
 
 ## 1. Design principles

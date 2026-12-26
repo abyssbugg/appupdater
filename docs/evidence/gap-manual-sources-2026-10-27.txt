@@ -1,20 +1,20 @@
 GAP-CLOSURE LANE EVIDENCE — manual-sources (gap #2: per-app manual source pins)
 ===============================================================================
-Worktree: /Users/datamatics/dev/appupdater/.worktrees/manual-sources
+Worktree: /Users/datamatics/dev/appver/.worktrees/manual-sources
 Branch:   gap/manual-sources (from main @ a25094a, wave-1 files included)
 Date:     2026-10-27
-Scope:    Sources/AppUpdaterCore/Manual/ManualSourceStore.swift (new),
-          Sources/AppUpdaterCore/Manual/ManualSourceResolver.swift (new),
-          Sources/AppUpdaterApp/Views/ManualSourceSheet.swift (new),
-          Tests/AppUpdaterCoreTests/ManualSourceTests.swift (new),
+Scope:    Sources/AppverCore/Manual/ManualSourceStore.swift (new),
+          Sources/AppverCore/Manual/ManualSourceResolver.swift (new),
+          Sources/AppverApp/Views/ManualSourceSheet.swift (new),
+          Tests/AppverCoreTests/ManualSourceTests.swift (new),
           docs/evidence/gap-manual-sources-2026-10-27.txt (this file).
 
 AGENT (verbatim gate outputs — commands run in the worktree)
 ==============================================================================
 
 $ swift build 2>&1 | tail -3
-[12 / 13] appupdater-cli-product
-[14 / 14] AppUpdaterApp-product
+[12 / 13] appver-cli-product
+[14 / 14] AppverApp-product
 Build complete! (1.89 sec)
 
 $ swift test 2>&1 | tail -6
@@ -109,7 +109,7 @@ DESIGN DELIVERED (per brief — GAP-ANALYSIS.md item #2/#8, UPDATEST §3.11)
   from the owner's attestation). .notFound/.noResult → honest nil: a
   manual pin does NOT manufacture claims and the engine never falls back
   to built-ins for a pinned app.
-- ManualSourceSheet (public struct View, AppUpdaterApp target, compiles
+- ManualSourceSheet (public struct View, AppverApp target, compiles
   against PUBLIC core API only): init(store:apps:) + public var onChange
   (refresh seam, mirrors LocationSettingsView's usage shape). Pin rows
   show display name (matched from apps by bundleIdentifier, raw bundleID
@@ -197,7 +197,7 @@ Exact init signatures (verbatim):
   ManualCaskSource(token: String, session: URLSession)                     // also a public UpdateSource
 
 Wiring (suggested, mirrors the seam's own doc):
-  let store = ManualSourceStore(directory: appSupportDir)                  // e.g. ~/Library/Application Support/AppUpdater
+  let store = ManualSourceStore(directory: appSupportDir)                  // e.g. ~/Library/Application Support/Appver
   let service = ManualSourceResolverService(store: store)
   engine = UpdateCheckEngine(sources: builtins,
       manualSource: service.engineResolver(session: realSession,

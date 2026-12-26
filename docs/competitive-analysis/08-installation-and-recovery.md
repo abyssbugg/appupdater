@@ -4,7 +4,7 @@
 **Evidence:** E-003, E-004, E-006, E-007, E-011, E-019, E-023, E-026, E-031, E-035, E-038
 **Constraint:** No installs, updates, uninstalls, or rollbacks were performed. Runtime install behavior is UNTESTED; findings are from source review and bundled docs.
 
-## 1. AppUpdater install pipeline (source review)
+## 1. Appver install pipeline (source review)
 
 | Stage | Implementation | Notes |
 |---|---|---|
@@ -42,7 +42,7 @@
 
 ## 3. Recovery and rollback comparison
 
-| Capability | AppUpdater | Updatest | MacUpdater |
+| Capability | Appver | Updatest | MacUpdater |
 |---|---|---|---|
 | Pre-install backup | Yes (ditto zip/dmg; retention default 3) | Not observed | Yes (bundled docs; backups dirs empty) |
 | Rollback/restore | Backup exists; restore path not surfaced in UI (INFERRED) | Not observed | Bundled docs describe backups; restore flow UNKNOWN |
@@ -69,7 +69,7 @@
 
 ## 5. Confidence and unknowns
 
-- VERIFIED: AppUpdater source behavior and tests (E-019, E-028); MacUpdater bundle/helper/docs (E-004, E-007, E-026, E-031); Updatest bundle (E-003).
+- VERIFIED: Appver source behavior and tests (E-019, E-028); MacUpdater bundle/helper/docs (E-004, E-007, E-026, E-031); Updatest bundle (E-003).
 - INFERRED: Updatest Homebrew delegation; MacUpdater helper on-demand install; rollback flows.
 - UNTESTED: all real installs, rollbacks, quit-running-app flows, privileged installs, auto-apply.
 - UNKNOWN: Updatest install mechanics for non-Homebrew sources; MacUpdater restore flow.

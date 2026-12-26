@@ -96,9 +96,9 @@ grep -qE "Test run with [1-9][0-9]* tests" "$LOG" || {
 }
 grep "Test run with" "$LOG" | tail -1
 
-TEST_BINARY="$BIN_PATH/AppUpdaterCoreTests.xctest/Contents/MacOS/AppUpdaterCoreTests"
+TEST_BINARY="$BIN_PATH/AppverCoreTests.xctest/Contents/MacOS/AppverCoreTests"
 if [ ! -x "$TEST_BINARY" ]; then
-    TEST_BINARY="$(find "$BIN_PATH" -type f -path '*AppUpdaterCoreTests.xctest*' -name AppUpdaterCoreTests 2>/dev/null | head -1)"
+    TEST_BINARY="$(find "$BIN_PATH" -type f -path '*AppverCoreTests.xctest*' -name AppverCoreTests 2>/dev/null | head -1)"
 fi
 
 if [ ! -s "$PROFDATA" ]; then
@@ -203,7 +203,7 @@ for key in sorted(groups):
     ))
 lines.append("")
 lines.append("Measured targets: " + ", ".join(sorted(targets)))
-lines.append("Not measured: AppUpdaterApp, appupdater-cli, AppUpdaterHelper (no test target links them)")
+lines.append("Not measured: AppverApp, appver-cli, AppverHelper (no test target links them)")
 if skip_regex:
     lines.append("")
     lines.append(f"Note: tests matching '{skip_regex}' were skipped in this coverage run.")

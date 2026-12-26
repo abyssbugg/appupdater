@@ -51,7 +51,7 @@ coordinator glue  main (direct)         818678d +52d9d9a   0 (wiring only)
 No lane ever pushed; no lane touched Package.swift, a shared file, or another's files
 (each proved `git status --short` == owned-files-only before commit, clean after).
 
-4. LIVE-NETWORK EVIDENCE (real binary .build/out/Products/Debug/appupdater-cli;
+4. LIVE-NETWORK EVIDENCE (real binary .build/out/Products/Debug/appver-cli;
    `check --apps NAME --out /tmp/gap-NAME.json`; macOS 27.2 host, 2026-10-27)
 ------------------------------------------------------------------------------
 Per-app probe matrix (candidate source/version + decisive sourceDetail excerpt, verbatim):
@@ -101,7 +101,7 @@ Per-app probe matrix (candidate source/version + decisive sourceDetail excerpt, 
 
 5. DISK ARTIFACTS (whole-index + harvest caches on the real machine)
 ------------------------------------------------------------------------------
-  ~/Library/Application Support/AppUpdater/
+  ~/Library/Application Support/Appver/
     cask.json               19,280,921 bytes  (whole index — the ~19 MB UPDATEST-FINDINGS
                                              §3.2 predicted; decode-before-persist held)
     cask.json.etag          W/"6ae1705b-1263419"  (weak ETag persisted VERBATIM)

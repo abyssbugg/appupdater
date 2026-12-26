@@ -1,17 +1,17 @@
 #!/bin/sh
-# Assembles build/AppUpdater.app from the swift build output (menu-bar + window app).
+# Assembles build/Appver.app from the swift build output (menu-bar + window app).
 # Usage: Scripts/make-app.sh [release|debug]
 #
 # Phase 5 (self-update): embeds Sparkle.framework and configures the Sparkle
 # Info.plist keys. Env knobs (all optional):
-#   APPUPDATER_FEED_URL       — SUFeedURL for self-update checks.
-#                               Default: https://raw.githubusercontent.com/abyssbugg/appupdater/main/appcast.xml
+#   APPVER_FEED_URL       — SUFeedURL for self-update checks.
+#                               Default: https://raw.githubusercontent.com/abyssbugg/Appver/main/appcast.xml
 #                               (the live feed — set .invalid for honest-unreachable local tests)
-#   APPUPDATER_PUBLIC_ED_KEY  — SUPublicEDKey (Sparkle EdDSA public key). Default: the
+#   APPVER_PUBLIC_ED_KEY  — SUPublicEDKey (Sparkle EdDSA public key). Default: the
 #                               committed release key (public half; private half is keychain-only).
-#   APPUPDATER_VERSION        — CFBundleShortVersionString.  Default: newest appcast
+#   APPVER_VERSION        — CFBundleShortVersionString.  Default: newest appcast
 #                               item's sparkle:shortVersionString (fallback 0.1.0)
-#   APPUPDATER_BUILD          — CFBundleVersion.             Default: newest appcast
+#   APPVER_BUILD          — CFBundleVersion.             Default: newest appcast
 #                               item's sparkle:version (fallback 1)
 #                               ⚠ Sparkle compares CFBundleVersion against the appcast's
 #                               sparkle:version — a release MUST advance BOTH (guarded in
@@ -27,15 +27,15 @@ if [ -f appcast.xml ]; then
     FEED_VERSION="$(sed -n 's/.*<sparkle:shortVersionString>\([^<]*\)<\/sparkle:shortVersionString>.*/\1/p' appcast.xml | head -1)"
     FEED_BUILD="$(sed -n 's/.*<sparkle:version>\([0-9][0-9]*\)<\/sparkle:version>.*/\1/p' appcast.xml | head -1)"
 fi
-VERSION="${APPUPDATER_VERSION:-${FEED_VERSION:-0.1.0}}"
-BUILD="${APPUPDATER_BUILD:-${FEED_BUILD:-1}}"
+VERSION="${APPVER_VERSION:-${FEED_VERSION:-0.1.0}}"
+BUILD="${APPVER_BUILD:-${FEED_BUILD:-1}}"
 swift build -c "$CONFIG"
 
-APP=build/AppUpdater.app
+APP=build/Appver.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 
-cp ".build/$CONFIG/AppUpdaterApp" "$APP/Contents/MacOS/AppUpdater"
+cp ".build/$CONFIG/AppverApp" "$APP/Contents/MacOS/Appver"
 
 # Sparkle.framework embed (binary xcframework artifact from the SwiftPM checkout).
 # The binary links @rpath/Sparkle.framework/Versions/B/Sparkle and carries no
@@ -46,7 +46,7 @@ if [ ! -d "$SPARKLE_FW_SRC" ]; then
     exit 1
 fi
 cp -R "$SPARKLE_FW_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
-install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/AppUpdater"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/Appver"
 
 # Icons (Scripts/make-icons.swift generates them; both must exist — an
 # iconless build would be a silent regression, not an honest one).
@@ -61,9 +61,9 @@ cp "$MENU_ICON_SRC" "$APP/Contents/Resources/MenuBarIcon.png"
 
 # SwiftPM resource bundle (String Catalog compiled to en/es Localizable.strings).
 # Bundle.module resolves it from Contents/Resources inside the assembled app.
-RESOURCE_BUNDLE=".build/$CONFIG/AppUpdater_AppUpdaterApp.bundle"
+RESOURCE_BUNDLE=".build/$CONFIG/Appver_AppverApp.bundle"
 if [ -d "$RESOURCE_BUNDLE" ]; then
-    cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/AppUpdater_AppUpdaterApp.bundle"
+    cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/Appver_AppverApp.bundle"
 else
     echo "warning: SwiftPM resource bundle missing at $RESOURCE_BUNDLE — localization falls back to English" >&2
 fi
@@ -73,10 +73,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>AppUpdater</string>
-    <key>CFBundleDisplayName</key><string>AppUpdater</string>
-    <key>CFBundleIdentifier</key><string>io.appupdater.AppUpdater</string>
-    <key>CFBundleExecutable</key><string>AppUpdater</string>
+    <key>CFBundleName</key><string>Appver</string>
+    <key>CFBundleDisplayName</key><string>Appver</string>
+    <key>CFBundleIdentifier</key><string>io.appver.Appver</string>
+    <key>CFBundleExecutable</key><string>Appver</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
@@ -87,7 +87,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>AppUpdater needs to send Apple Events so that, only after you explicitly click "type in Terminal", it can have a staged install command typed into Terminal.app or iTerm2 for you to review and run. AppUpdater never runs the command itself.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Appver needs to send Apple Events so that, only after you explicitly click "type in Terminal", it can have a staged install command typed into Terminal.app or iTerm2 for you to review and run. Appver never runs the command itself.</string>
 </dict>
 </plist>
 PLIST
@@ -96,11 +96,11 @@ PB=/usr/libexec/PlistBuddy
 $PB -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 $PB -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
 $PB -c "Add :SUEnableAutomaticChecks bool false" "$APP/Contents/Info.plist"
-FEED_URL="${APPUPDATER_FEED_URL:-https://releases.appupdater.invalid/appupdater-appcast.xml}"
+FEED_URL="${APPVER_FEED_URL:-https://releases.appver.invalid/appver-appcast.xml}"
 $PB -c "Add :SUFeedURL string $FEED_URL" "$APP/Contents/Info.plist"
 # PUBLIC EdDSA key (safe to commit — the private half lives ONLY in the owner's
 # login keychain, created by Sparkle's generate_keys; never in the repo).
-PUBLIC_ED_KEY="${APPUPDATER_PUBLIC_ED_KEY:-MHC1fFI4O3w/kNBDff8VIxJaJ/vkpyUrKiNvr73n2nw=}"
+PUBLIC_ED_KEY="${APPVER_PUBLIC_ED_KEY:-MHC1fFI4O3w/kNBDff8VIxJaJ/vkpyUrKiNvr73n2nw=}"
 $PB -c "Add :SUPublicEDKey string $PUBLIC_ED_KEY" "$APP/Contents/Info.plist"
 
 # Sign nested code first, then the outer bundle (Sparkle validates its own

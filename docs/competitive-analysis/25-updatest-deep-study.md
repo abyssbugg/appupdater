@@ -101,7 +101,7 @@ General (release-notes-in-list, appearance, menu-bar/badge incl. Network exclusi
 
 3.1.0 was a ground-up release: sidebar navigation, in-app installs for GitHub/Electron/Homebrew/added sources, the six-check verification chain, With-Password + Touch ID flows, System section, Network 6 h refresh, per-list filters, console. 3.1.1: OS-compatibility ranges + suppression, wrong-repo and shared-engine protections, post-macOS-update recheck. 3.1.2: per-source Debug Info explanations, Network shares update-source provenance, MAS build/version fix, self-updating apps get Homebrew reinstall offers (iStat Menus class), cask search on Apps tab. 3.1.3: release-notes-in-list toggle, View-menu filter mirror, manual-source override of wrong repos, draw.io desktop-repo fix, Intel/AS gating, Electron checksum fix, hang fixes.
 
-## 17. VERDICT vs AppUpdater (parity branch `feat/updatest-parity-closeout` @ c76cca9)
+## 17. VERDICT vs Appver (parity branch `feat/updatest-parity-closeout` @ c76cca9)
 
 **Already at parity or ahead** (verified on the branch): public cask index + receipts matching, Sparkle Ed25519 in-app installs, GitHub API + ETag + PAT, MAS + Electron + manual sources + community feed (serverless), system-updates domain incl. Apple .dist notes parsing, update queue with progress, expiring per-domain ignores, Homebrew self-update, uninstall/repair surfaces, per-app notes, CLI + receipts + documented distributed events (we lead), no-server posture (we lead), structural HTTPS floor (we lead), comparator prerelease + whitespace fixes, 29.4 s → 248 ms scan.
 

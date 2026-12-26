@@ -9,7 +9,7 @@ Updatest 3.1.3 (/Applications/Updatest.app, bundle id app.updatest.Updatest) was
 
 ## Feature mapping
 
-| Updatest area | AppUpdater implementation | Status |
+| Updatest area | Appver implementation | Status |
 |---|---|---|
 | Apps / Packages / System / Search navigation | Left icon rail (Apps / Packages / System / Search) with selected plate and pending badge; Apps/Packages/System tables; Search source-card grid | Done |
 | Updates / Installed / Search tabs | Updates (pending), Installed (all), search field | Done |
@@ -24,11 +24,11 @@ Updatest 3.1.3 (/Applications/Updatest.app, bundle id app.updatest.Updatest) was
 | Manual sources | Existing ManualSourceSheet + detail "Manual Sources…" action + category | Done |
 | Managed updaters | ManagedUpdaterDetector + detail/context actions | Done |
 | Welcome tour (Welcome/Homebrew/Network/Permissions/Ready) | Multi-page WelcomeTourView | Done |
-| Settings General / Discovery / Installation / Ignored / Network / Advanced / About | New panes under Sources/AppUpdaterApp/Views/Settings*View.swift | Done |
+| Settings General / Discovery / Installation / Ignored / Network / Advanced / About | New panes under Sources/AppverApp/Views/Settings*View.swift | Done |
 | Console log | ConsoleLogStore + ConsoleView (copy, clear, save, stop saving, reveal logs) | Done |
 | Proxy system/manual/PAC/keychain | Existing ProxySettingsSheet + Advanced link | Done |
 | GitHub token in Keychain | GitHubTokenStore + Advanced pane + GithubSource Bearer header | Done |
-| Touch ID for sudo | SudoTouchIDService read-only status + staged enable/disable commands | Done (staged, never executed by AppUpdater) |
+| Touch ID for sudo | SudoTouchIDService read-only status + staged enable/disable commands | Done (staged, never executed by Appver) |
 | App Management permission | Guidance + explicit checkbox in Installation pane + open Settings button + Enable App Management? confirmation dialog (Open System Settings / I've Already Enabled It) | Done |
 | Launch at login | LaunchAtLoginService over SMAppService.mainApp | Done |
 | Normal Dock app + menu bar | DisplayMode menuBarOnly / menuBarAndDock / dockOnly; MenuBarExtra(isInserted:) bound to showInMenuBar; WindowGroup defaultLaunchBehavior(.presented); Dock icon + app menu; live switching verified | Done |
@@ -60,13 +60,13 @@ Updatest 3.1.3 (/Applications/Updatest.app, bundle id app.updatest.Updatest) was
 - swift test: **1063 tests / 97 suites passed** (/tmp/test-final3.log; includes new CadenceScheduleTests + GitHub page-first tests).
 - Two concurrent full swift test runs: **both green** (/tmp/parity-conc1.log, /tmp/parity-conc2.log, 1049/96 each).
 - swiftlint lint: **0 serious errors** (353 style warnings; /tmp/lint-final3.log).
-- Scripts/make-app.sh release: assembled build/AppUpdater.app (/tmp/makeapp-final5.log).
-- codesign -v --strict build/AppUpdater.app: OK.
-- plutil -lint build/AppUpdater.app/Contents/Info.plist: OK.
+- Scripts/make-app.sh release: assembled build/Appver.app (/tmp/makeapp-final5.log).
+- codesign -v --strict build/Appver.app: OK.
+- plutil -lint build/Appver.app/Contents/Info.plist: OK.
 - Live launch: process observed; main window opened via the menu bar; main screens visually verified with window-only screenshots (/tmp/final-apps2.png, /tmp/final-refreshed2.png, /tmp/our-hopper-detail4.png, /tmp/final-search2.png, /tmp/final-system.png, /tmp/final-system-detail.png, /tmp/final-packages2.png, /tmp/final-package-detail2.png, /tmp/final5-main.png, /tmp/final5-packages2.png, /tmp/final4-detail.png, /tmp/final4-settings.png, /tmp/our-search-after.png, /tmp/our-search-homebrew.png, /tmp/our-search-typed3.png, /tmp/our-search-safari3.png, /tmp/our-search-wget.png, /tmp/our-packages4.png, /tmp/our-system3.png, /tmp/our-1password-perms4.png, /tmp/current-wrench4.png, /tmp/our-settings-ignored2.png, /tmp/our-settings-discovery2.png, /tmp/our-settings-advanced2.png).
-- swift run appupdater-cli benchmark: exit 0, all thresholds pass (inventory scan ~231 ms / 69 apps).
-- swift run appupdater-cli backups: exit 0, 5 real backups listed.
-- swift run AppUpdaterHelper --version: protocol 1 built dormant.
+- swift run appver-cli benchmark: exit 0, all thresholds pass (inventory scan ~231 ms / 69 apps).
+- swift run appver-cli backups: exit 0, 5 real backups listed.
+- swift run AppverHelper --version: protocol 1 built dormant.
 
 ## UI/UX overhaul (2026-12-24, after owner screenshot review)
 
@@ -80,7 +80,7 @@ The first parity pass was functionally close but visually far from Updatest. The
 - **System tab**: Updatest table layout (System / Installed / Available / Source) with System menu (Filter: All, Updates Only, Skipped Updates; Ignored: By You; Sort: Updates First, Name A–Z, Name Z–A), Source menu (All / Software Update / GitHub counts), macOS marketing name (macOS Golden Gate on 27.x), Safari, Command Line Tools for Xcode, Rosetta, and Homebrew rows in Updatest order, matching Apple/hammer/mug icons, blank Available cells, "No System Selected" empty detail, and a detail pane with staged commands and Homebrew self-update.
 - **Search tab**: centered capsule search field ("Apps, packages or system software"), 2x4 grid of source cards (App Store, Homebrew, Homebrew Catalog, Sparkle, GitHub, Electron, Community, No Local Source) with large counts, back button + "Showing results for ..." when a card is chosen, and a result list with Apps (N), Packages (N), and System (N) sections matching Updatest (App/Package/System, Installed, Available, Source columns), clear-search button, and "No Result Selected" detail pane. Typing "safari" shows System (1) Safari; typing "wget" shows Packages (1) wget; selecting a package or system row opens its detail pane. System apps are excluded from the default Apps list and app search (they live under System Apps / System), matching Updatest.
 - **Settings window**: separate 640x648 tabbed window titled by tab, with General, Discovery, Installation, Ignored, Community, Advanced, and About tabs matching Updatest's layout (Locations table, Sources, GitHub token, Include, Notices, Homebrew/mas paths, App Management, Touch ID, Homebrew adoption, Terminal app, App Store options, Ignored/Skipped/Adoption tables, proxy controls, Clear Cache, Reset Warnings, About card, Acknowledgements). The proprietary Updatest Network license/activation UI is intentionally replaced by an honest optional serverless community-feed tab.
-- **App menu**: About AppUpdater, Check for Updates…, Settings…, Services, Hide, Quit.
+- **App menu**: About Appver, Check for Updates…, Settings…, Services, Hide, Quit.
 - **Cask compatibility**: cask `depends_on.macos` and `depends_on.arch` are parsed into minimumSystemVersion/requiresAppleSilicon so the detail Compatibility row shows the real floor (e.g. "Requires macOS 12.0 or later") instead of "Not specified".
 - **Permissions**: the detail Permissions section merges Info.plist usage strings with entitlement-derived capabilities (Automation, Camera, Microphone, Bluetooth, Location, Contacts, Calendars, Photos, Downloads Folder, User Selected Files, Desktop/Documents folders, Printing), ordered entitlements-first like Updatest. 1Password shows Automation, Camera, Downloads Folder, User Selected Files — matching Updatest's pills.
 - **Packages flags**: Homebrew package snapshots now apply user ignore/skip records and local app-state checks, so the Packages filters (Ignored: By You, Skipped Updates, Out of Sync, Homebrew Warning) reflect real state. Cask app-version mismatches and missing apps are detected; formula/cask ignore and version-skip entries are honored.
@@ -105,8 +105,8 @@ Updatest was clicked through section by section (Apps column menu, Source menu, 
 
 Updatest was walked again section by section (General, Discovery, Installation, Ignored, Advanced, About, Apps, Packages, System, Search, menu bar extra, Dock badge) and the remaining visible/functional gaps were closed:
 
-- **Normal app + menu bar**: AppUpdater launches as a regular Dock app with its own app menu and Dock icon, while the menu bar extra remains available. Display mode supports Dock & Menu Bar (default), Dock Only, and Menu Bar; switching applies immediately and persists to display_settings.json. The main window opens at launch via `.defaultLaunchBehavior(.presented)`; `.commands` replaces `.newItem` so no extra windows are created.
-- **Menu bar extra parity**: dynamic accessibility label matches Updatest's observed wording (`AppUpdater, checking for updates, N updates so far`, `AppUpdater, N updates available`, `AppUpdater, 1 update available, needs your help`, `AppUpdater, N updates available, all need your help`); checking menu and idle Updates (N) submenu grouped Apps/Packages/System with +N more; Refresh ⌘R, Open AppUpdater… ⌘U, Settings… ⌘, Check for Updates…, Quit ⌘Q. Live label verified: `AppUpdater, 10 updates available`.
+- **Normal app + menu bar**: Appver launches as a regular Dock app with its own app menu and Dock icon, while the menu bar extra remains available. Display mode supports Dock & Menu Bar (default), Dock Only, and Menu Bar; switching applies immediately and persists to display_settings.json. The main window opens at launch via `.defaultLaunchBehavior(.presented)`; `.commands` replaces `.newItem` so no extra windows are created.
+- **Menu bar extra parity**: dynamic accessibility label matches Updatest's observed wording (`Appver, checking for updates, N updates so far`, `Appver, N updates available`, `Appver, 1 update available, needs your help`, `Appver, N updates available, all need your help`); checking menu and idle Updates (N) submenu grouped Apps/Packages/System with +N more; Refresh ⌘R, Open Appver… ⌘U, Settings… ⌘, Check for Updates…, Quit ⌘Q. Live label verified: `Appver, 10 updates available`.
 - **Window title**: matches Updatest's plain `Apps` / `Packages` / `System` / empty Search title instead of embedding counts.
 - **GitHub page-first**: production GithubSource now reads the public release page and expanded-assets page first (tag, assets, sha256 digest, release notes, date, prerelease), falling back to the API; ElectronSource does the same for `provider: github` app-update.yml. This fixed live GitHub API rate-limit failures: Tern and magpie now surface updates, and Orca surfaces 1.4.322 via Electron with release notes.
 - **Source fall-through**: VersionOracle now continues to weaker known sources when the stronger group has no eligible update (Updatest behavior: magpie GitHub update over a stale cask index; Hopper Homebrew Catalog over an equal Sparkle claim). Unknown/Electron claims still never beat a known source, preserving the locked Electron stance.
@@ -115,7 +115,7 @@ Updatest was walked again section by section (General, Discovery, Installation, 
 - **Homebrew receipt / out-of-sync**: Caskroom scan detects missing `.metadata/INSTALL_RECEIPT.json` and surfaces `Homebrew receipt is missing` with Repair; out-of-sync casks show `Homebrew Is Out of Sync` with Sync/Repair.
 - **Package detail parity**: list shows base versions only (Updatest behavior) while detail keeps build suffixes; manual-installer casks show the Updatest download notice + Open Download Page; sudo package actions stage the command with Open in Terminal/Copy; package detail shows the staged command card.
 - **Release notes parity**: list snippets strip markdown emphasis; detail What's New renders markdown headings/bold/bullets/links, shows a relative date (`1 Hour Ago`), and wraps notes in a card; Electron claims now carry GitHub release notes (Orca shows `Previous release · v1.4.321` / `Cross-window dragging…`).
-- **Detail parity**: Orca shows Electron 1.4.322, stablyai/orca link, `AppUpdater can't install this update directly…` guidance, Compatibility Not specified, Direct Download, GitHub secondary card, Community Off; Grok Bot no longer shows a redundant Homebrew managed card; Hopper keeps the managed card; T3 shows Vendor API + Homebrew Catalog + Electron + Community + adoption card.
+- **Detail parity**: Orca shows Electron 1.4.322, stablyai/orca link, `Appver can't install this update directly…` guidance, Compatibility Not specified, Direct Download, GitHub secondary card, Community Off; Grok Bot no longer shows a redundant Homebrew managed card; Hopper keeps the managed card; T3 shows Vendor API + Homebrew Catalog + Electron + Community + adoption card.
 - **Settings parity**: General defaults now match Updatest (Every Day at 11:00 AM, beta/pre-release on, unverified on, App Store Terminal options on); Reset to Defaults updates schedule.json to daily 11:00; App Management toggle shows `Enable App Management?` confirmation; Ignored tab adds `Not Shared with Community Feed`; About matches Updatest's structure; Discovery GitHub token caption is honest about API-first + page fallback (production page-first).
 - **Action feedback**: `lastActionMessage` now surfaces as a dismissible top banner in the main window (adoption refusals, command copied, Homebrew results), so gate messages are visible instead of silent.
 - **Packages/System/Search**: Packages list base versions and detail verified against Updatest; System tab matches Updatest's rows/columns; Search source-card grid and result list match Updatest (counts differ honestly: Community 0 vs Updatest Network 62, Homebrew Catalog 15 vs 14, GitHub 9 vs 8, No Local Source 14 vs 11).
@@ -132,7 +132,7 @@ The owner flagged the terminal icon popping out and asked for the remaining "Wha
 - **Inline console (no pop-out)**: the footer terminal icon now toggles an inline black console panel above the footer inside the list pane (left of the detail pane), exactly like Updatest. It has Save Logs to File…, Copy, and Trash icon buttons top-right, monospaced timestamp + message lines, and never opens a modal sheet. The old `.sheet(isPresented: $appState.showConsole)` was removed; the footer icon is accent-colored while open and its help text toggles between "Show the non-interactive console" / "Hide the non-interactive console". Live-verified: clicking the terminal icon opens the inline panel, clicking again closes it, and the detail pane is unaffected.
 - **Per-app "Show Updates Like This"**: `UnverifiedUpdatePreference` (`useGlobalSetting` / `alwaysShow` / `neverShow`) is persisted per bundle ID in `app_preferences.json`. Homebrew installed-cask checks now emit an explicitly labeled version-mismatch claim when Homebrew reports an outdated cask whose latest version cannot be confirmed newer than the app bundle's own version (e.g. Homebrew says 1.0, app says 2.0). `VersionOracle.resolve` surfaces such a claim only when no source has a genuine strictly-newer update, so real updates always win. The detail pane renders Updatest's Version Mismatch notice with the exact "Homebrew says version X is available, but the app itself says it's on Y…" copy and a "Show Updates Like This" menu; the global `showUnverifiedUpdates` setting and per-app override filter the list.
 - **Batch sudo package Update All**: `HomebrewPackageService.batchUpdateCommand(for:)` builds one combined `brew upgrade --cask … && brew upgrade --formula …` command. `AppState.stageHomebrewBatchUpdate` copies it once and shows Updatest's "These updates need your administrator password. You'll only be asked for it once." message; PackagesView shows a staged batch card with Open in Terminal… / Copy Command. Non-sudo packages still run one at a time in-app.
-- **App Management permission enforcement**: `AppState.canUpdate` now requires `hasAppManagementPermission`, matching Updatest's permission-off state (subtitle "all need your help", Update All disabled, rows fall back to Open…/Adopt…). Update All's disabled reason is "AppUpdater needs App Management permission to update apps"; the detail pane shows the same notice with an "Open Settings to allow AppUpdater to update apps" button. The Welcome Tour's App Management page now has Open App Management Settings and I've Enabled It buttons.
+- **App Management permission enforcement**: `AppState.canUpdate` now requires `hasAppManagementPermission`, matching Updatest's permission-off state (subtitle "all need your help", Update All disabled, rows fall back to Open…/Adopt…). Update All's disabled reason is "Appver needs App Management permission to update apps"; the detail pane shows the same notice with an "Open Settings to allow Appver to update apps" button. The Welcome Tour's App Management page now has Open App Management Settings and I've Enabled It buttons.
 - **Add Source sheet**: "Add Source…" now opens Updatest's "Where to Check for Updates" sheet (Source picker: Homebrew Cask / GitHub Repository, Cask or GitHub Repository field, Updatest's hint copy, Cancel/Save, and Confirm Cask Source / Confirm GitHub Source confirmation) instead of jumping to the manual-pin manager. GitHub input accepts owner/repo or a github.com URL.
 - **Guidance and action labels**: detail source cards now show Updatest's guidance copy for Sparkle ("The app updates itself: open it to install this update."), GitHub ("Download it from its GitHub release page."), App Store/mas, manual-installer casks, version-mismatch casks ("Homebrew can't compare this app's version, so updating reinstalls the cask."), and pkg/admin updates ("To install this update, you'll need to provide your administrator password."). `updateActionTitle` now returns "Update (With Password)" for pkg/admin claims as well as sudo Homebrew casks. Manual-installer casks open their download page instead of staging a brew upgrade.
 - **Update All disabled reasons**: Apps now says "No app updates available" when there are none, and Packages says "No package updates available"; the existing "Each of these updates needs your input…" / "These updates need their app reinstalled or an installer run…" reasons remain.
@@ -142,8 +142,8 @@ Verification from this pass:
 
 - `swift test`: **1067 tests / 97 suites passed** (/tmp/test-gaps-full.log; new tests cover per-app unverified preference round-trip, Homebrew version-mismatch claims, VersionOracle mismatch fallback, and batch update command construction).
 - `swiftlint lint`: **0 serious errors** (356 style warnings; /tmp/lint-gaps2.log).
-- `Scripts/make-app.sh release`: assembled build/AppUpdater.app (/tmp/makeapp-gaps3.log).
-- `codesign -v --strict build/AppUpdater.app`: OK; `plutil -lint build/AppUpdater.app/Contents/Info.plist`: OK.
+- `Scripts/make-app.sh release`: assembled build/Appver.app (/tmp/makeapp-gaps3.log).
+- `codesign -v --strict build/Appver.app`: OK; `plutil -lint build/Appver.app/Contents/Info.plist`: OK.
 - Live launch verified: inline console open/close (/tmp/our-final-console2.png), Apps list with permission enabled (/tmp/our-final-gaps-apps.png), permission-off state with "all need your help" and disabled Update All (/tmp/our-noappmgmt2.png), permission-off detail notice (/tmp/our-noappmgmt-detail2.png), Add Source sheet (/tmp/our-addsource2.png), detail options menu (/tmp/our-detail-menu.png).
 
 Remaining honest differences after this pass:
@@ -151,7 +151,7 @@ Remaining honest differences after this pass:
 - Proprietary Updatest Network / license management is intentionally not replicated; the optional serverless community feed remains off by default (Community 0 vs Updatest Network 62).
 - Sparkle triggering for other apps is not implemented; the locked safety boundary keeps installs click-driven and staged. The app shows "Open…" and the Sparkle guidance instead.
 - Scheduled checks still honor MacUpdater's battery safety gate (`skipOnBattery`), while Updatest does not pause on battery.
-- Live counts differ because AppUpdater surfaces real Vendor API / fresh Electron / MAS data and fresh Homebrew outdated data that Updatest does not have (7 apps / 3 need help vs Updatest 7 / 2; Packages badge 6 vs Updatest 4).
+- Live counts differ because Appver surfaces real Vendor API / fresh Electron / MAS data and fresh Homebrew outdated data that Updatest does not have (7 apps / 3 need help vs Updatest 7 / 2; Packages badge 6 vs Updatest 4).
 - Homebrew adoption of manual-installer casks still uses the generic confirmation copy rather than Updatest's extra "installs with its own installer" warning.
 
 
@@ -171,8 +171,8 @@ Verification from this pass:
 
 - `swift test`: **1078 tests / 98 suites passed** (/tmp/test-final-pass.log).
 - `swiftlint lint`: **0 serious errors** (364 style warnings; /tmp/lint-final-pass.log).
-- `Scripts/make-app.sh release`: assembled build/AppUpdater.app (/tmp/makeapp-final2.log).
-- `codesign -v --strict build/AppUpdater.app`: OK; `plutil -lint build/AppUpdater.app/Contents/Info.plist`: OK.
+- `Scripts/make-app.sh release`: assembled build/Appver.app (/tmp/makeapp-final2.log).
+- `codesign -v --strict build/Appver.app`: OK; `plutil -lint build/Appver.app/Contents/Info.plist`: OK.
 - Live launch verified: main window opens with Apps list and footer; System tab checks and lists macOS Golden Gate, Safari, Command Line Tools for Xcode, Rosetta, and Homebrew in Updatest order (/tmp/final-app.png, /tmp/final-system3.png, /tmp/final-safari.png). The machine currently reports "No new software available", so Apple-catalog notes and per-version skip menus were not live-exercised (covered by unit tests); the queue panel was not live-exercised to avoid updating real apps (covered by UpdateQueue model tests and build).
 
 Remaining honest differences after this pass:
@@ -180,7 +180,7 @@ Remaining honest differences after this pass:
 - Proprietary Updatest Network / license management is intentionally not replicated; the optional serverless community feed remains off by default.
 - Sparkle triggering for other apps is not implemented; installs stay click-driven and staged.
 - Scheduled checks still honor MacUpdater's battery safety gate (`skipOnBattery`), while Updatest does not pause on battery.
-- Live counts differ because AppUpdater surfaces real Vendor API / fresh Electron / MAS data and fresh Homebrew outdated data that Updatest does not have.
+- Live counts differ because Appver surfaces real Vendor API / fresh Electron / MAS data and fresh Homebrew outdated data that Updatest does not have.
 - Homebrew adoption of manual-installer casks still uses the generic confirmation copy rather than Updatest's extra "installs with its own installer" warning.
 
 
@@ -193,18 +193,18 @@ The owner asked to implement the remaining honest differences. Everything feasib
 - **Battery policy parity**: `SchedulePolicy` gains `pauseChecksOnBattery` (default **false**, matching Updatest's scheduled checks running on battery). `ScheduleEngine` uses `pauseChecksOnBattery`; the auto-apply safety gate keeps using `skipOnBattery` (default **true**), so MacUpdater's battery exclusion gate remains intact for auto-apply. The schedule settings toggle now controls `pauseChecksOnBattery`; General settings preserves both fields; the footer only says "automatic checks paused on battery" when the user opts in. Tests cover the default-on-battery fire and legacy JSON decode.
 - **Manual-installer cask adoption copy**: shared `AppState.adoptionConfirmationMessage(for:)` appends Updatest's warning — "<App> installs with its own installer. Unadopt it to stop Homebrew managing it." — when the matched cask has `hasManualInstaller`; all four adoption confirmation dialogs and the detail adoption card use it.
 - **Proprietary Updatest Network / license management**: intentionally **not** replicated. It is a proprietary paid service; copying its client/license protocol or data would violate the project's locked public-source/no-proprietary-service boundary. The optional serverless community feed remains available (off by default) as the honest substitute.
-- **Live counts**: not a defect to "fix". AppUpdater surfaces real Vendor API, fresh Electron, MAS, and Homebrew outdated data that Updatest does not have; suppressing those real updates to match Updatest's count would be dishonest. The counts remain honestly different.
+- **Live counts**: not a defect to "fix". Appver surfaces real Vendor API, fresh Electron, MAS, and Homebrew outdated data that Updatest does not have; suppressing those real updates to match Updatest's count would be dishonest. The counts remain honestly different.
 
 Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-final-pass3.log`; includes the new battery default test and Sparkle action-title assertion).
 - `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-final-pass4.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-final4.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-final4.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live launch verified on the final build: Apps list opens; footer shows `just now, next check due` (no battery pause by default); selecting AdGuard (Sparkle source) shows the managed-updater card and the detail More menu contains `Trigger Sparkle Update` (`/tmp/final6-apps.png`). The Sparkle trigger itself was not clicked against a real app to avoid updating installed apps without approval; battery default and adoption copy are covered by tests/build.
 
 ## Seventh pass (2026-12-25 — Apps action column matches Updatest)
 
-The owner noticed the Apps list showed `Open...` on every current app, while Updatest only shows `Open...` for an app that has an update AppUpdater will not install in place. Fixed `AppTableRow.actionButton`:
+The owner noticed the Apps list showed `Open...` on every current app, while Updatest only shows `Open...` for an app that has an update Appver will not install in place. Fixed `AppTableRow.actionButton`:
 
 - `Update` (or `Update (With Password)`) when `canUpdate(row)` is true.
 - `Adopt...` only when the row has an update, is adoptable, and adoption suggestions are enabled.
@@ -219,18 +219,18 @@ Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-openfix3.log`).
 - `swiftlint lint`: **0 serious errors** (364 style warnings; `/tmp/lint-openfix2.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-openfix2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-openfix2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 
 ## Eighth pass (2026-12-25 — tab-switch lag + footer community indicator)
 
 - **Tab-switch lag fixed**: switching Packages/System/Search → Apps took ~2.1s because `AppListPane.tableHeader` called `categoryCount`/`sourceCount` for every menu entry, and each call rebuilt `AppState.categoryContext()` (disk read of manual pins + O(rows × casks) matching with `URL(fileURLWithPath:)` per row). `AppListPane` now computes `categoryContext()` once per render and passes it through category/source counts and row filtering; `installedHomebrewCask`/`HomebrewInstalledSource.match` use `(path as NSString).lastPathComponent` instead of allocating URLs; embedded framework checks (Sparkle/Electron) are cached in `FrameworkProbe`. Measured tab switches are now ~120–250ms instead of ~2.1s.
-- **Footer two-people indicator**: Updatest's two-people indicator is its proprietary Updatest Network refresh countdown; AppUpdater's is the optional serverless community feed, which is off because no feed URL is configured (`communityFeedURL` empty). The indicator is now a button that opens Settings → Network, with help text explaining the proprietary-vs-community distinction; the Network tab already explains how to point it at a public HTTPS JSON feed. No proprietary Updatest Network data is copied or queried.
+- **Footer two-people indicator**: Updatest's two-people indicator is its proprietary Updatest Network refresh countdown; Appver's is the optional serverless community feed, which is off because no feed URL is configured (`communityFeedURL` empty). The indicator is now a button that opens Settings → Network, with help text explaining the proprietary-vs-community distinction; the Network tab already explains how to point it at a public HTTPS JSON feed. No proprietary Updatest Network data is copied or queried.
 
 Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-lag.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-lag.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-lag2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-lag2.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Packages/System/Search → Apps switches measured at ~120–250ms; clicking the footer `Community feed off` indicator opens Settings → Network with the community-feed explanation.
 
 ## Ninth pass (2026-12-25 — header typography/spacing matches Updatest)
@@ -244,7 +244,7 @@ Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-lag.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-lag.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-header3.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Apps header bands match Updatest (`/tmp/header-final2.png`); Packages header rechecked (`/tmp/our-packages-final.png`).
 
 ## Tenth pass (2026-12-25 — Update All / header actions match Updatest size)
@@ -260,7 +260,7 @@ Verification from this pass:
 
 - `swift test`: **1079 tests / 98 suites passed** (`/tmp/test-final2.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-final2.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-header10.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-header10.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - Live-verified: Apps header pixel-matched against Updatest (`/tmp/our-header-final8.png` vs `/tmp/updatest-header-now.png`); Packages and System headers rechecked (`/tmp/our-packages-header-final2.png`, `/tmp/our-system-header-final2.png`).
 
 ## Eleventh pass (2026-12-25 — teardown residual list closed)
@@ -281,7 +281,7 @@ Verification from this pass:
 
 - `swift test`: **1115 tests / 106 suites passed** (`/tmp/test-mas2way-full2.log`).
 - `swiftlint lint`: **0 serious errors** (`/tmp/lint-residual2.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app` (`/tmp/makeapp-residual.log`); `codesign -v --strict` OK; `plutil -lint` OK.
+- `Scripts/make-app.sh release`: assembled `build/Appver.app` (`/tmp/makeapp-residual.log`); `codesign -v --strict` OK; `plutil -lint` OK.
 - New test suites: `GatekeeperCheckTests`, `DMGMagicTests`, `ElectronProviderTests`, `EnvironmentStatusTests`, `UpdateCheckMetricsTests`, `NavigationStateTests`, `MASCLIPathTests`; Sparkle attribute test added to `SparkleSourceTests`, soft-timeout test added to `EngineConcurrencyTests`.
 
 ## Thirteenth pass (2026-12-25 — MAS CLI two-way flow)

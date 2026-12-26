@@ -152,9 +152,9 @@ Build, test, lint, and release-artifact checks run on this branch (2026-12-25):
 - `swift build` — exit 0.
 - `swift test` — 1115 tests / 106 suites passed.
 - `swiftlint lint --quiet` — exit 0, 0 error-severity hits (375 style warnings).
-- `Scripts/make-app.sh release` — Assembled `build/AppUpdater.app`.
-- `codesign -v --strict build/AppUpdater.app` — OK.
-- `plutil -lint build/AppUpdater.app/Contents/Info.plist` — OK.
+- `Scripts/make-app.sh release` — Assembled `build/Appver.app`.
+- `codesign -v --strict build/Appver.app` — OK.
+- `plutil -lint build/Appver.app/Contents/Info.plist` — OK.
 - `python3 -c 'import yaml; yaml.safe_load(open(".codacy.yml"))'` — parses
   (dict with `exclude_paths` and `engines`).
 - `codacy-analysis validate-configuration` — "✔ .../.codacy.yml is a valid

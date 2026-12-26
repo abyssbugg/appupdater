@@ -87,7 +87,7 @@ Machine-readable: [comparator-fixtures.csv](comparator-fixtures.csv).
 ## 7. Addendum — exact parser citations and test pin (2026-12-24)
 
 - Parser mechanics: trim `VersionComparison.swift:123-124,191-196`; v-prefix `:126-130`; +metadata `:132-139`; digit requirement `:141-144`; split on `.`/`-` `:146`; component grammar `:203-239`; zero-fill compare `:161-171`; lexicographic fallback `:172-182`; `isUpdateAvailable` `VersionOracle.swift:53-61`; `resolve` `:83-150`.
-- **Demo equality is pinned by an existing test:** `plainQualifierEqualsRelease` (`Tests/AppUpdaterCoreTests/VersionOracleTests.swift:79-85`) asserts `1.0plain == 1.0` and `1.0x == 1.0`. Changing demo behavior is a deliberate policy change requiring updating that test and documenting the new rule — not a silent fix.
+- **Demo equality is pinned by an existing test:** `plainQualifierEqualsRelease` (`Tests/AppverCoreTests/VersionOracleTests.swift:79-85`) asserts `1.0plain == 1.0` and `1.0x == 1.0`. Changing demo behavior is a deliberate policy change requiring updating that test and documenting the new rule — not a silent fix.
 - Additional risk cases confirmed: garbage installed (`garbage` vs `1.0`) and unknown-word-with-digits (`1x5` vs `1.5`) both make installed unparseable → any parseable claim eligible (`VersionOracle.swift:53-60,103-108,124-127`).
 - Build-only Rex trace: `AppcastParser.swift:84-119` accepts 2511>2496; `SparkleSource.swift:90-98,125-131,164-167` emits short 1.0.2/build 2511; `VersionOracle.swift:114-127` compares short 1.0.2==1.0.2 → nil.
 - Brave trace: `CaskVersion.swift:12-18`; `CaskSource.swift:157-166`; `VersionComparison.swift:146,161-171`; `VersionOracle.swift:53-61,124-127`.

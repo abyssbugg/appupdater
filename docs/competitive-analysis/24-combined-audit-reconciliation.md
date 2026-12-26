@@ -6,7 +6,7 @@
 
 ## 1. Executive reconciliation
 
-Both audits agree on the essentials: AppUpdater has the strongest architecture and security-first design of the three, but it is **not release-ready**; Updatest is the strongest living competitor; MacUpdater is discontinued and its DB server stops 2026-12-31. Audit B adds three important live findings Audit A under-weighted or missed:
+Both audits agree on the essentials: Appver has the strongest architecture and security-first design of the three, but it is **not release-ready**; Updatest is the strongest living competitor; MacUpdater is discontinued and its DB server stops 2026-12-31. Audit B adds three important live findings Audit A under-weighted or missed:
 
 1. **Demo suffix suppression is live and user-visible** — Hopper `6.7.0-demo` compares equal to `6.7.0` (`VersionComparison.swift:12-14,45,211,222,237-238`), so our app says current while Updatest offers `6.7.0` (E-051). Audit A called this a policy question; Audit B calls it a defect. Reconciliation: behavior is VERIFIED; it is a **product policy defect** (silent equality) and should be fixed with an explicit demo/SKU policy.
 2. **Space-labeled versions are unparseable and create a latent false-update class** — `2.21 Nightly 8` (AdGuard) fails parsing at the space (`VersionComparison.swift:146,211`); `VersionOracle` treats unparseable installed as "no installed version" (`VersionOracle.swift:53-60,103-107`). Audit A saw AdGuard as unknown because Sparkle returns nil (`SparkleSource.swift:30,94-97`); Audit B's false-update risk is real **if any parseable claim exists**. Both are true; document as latent P1.
@@ -141,7 +141,7 @@ File:line citations for every issue: [file-line-evidence.csv](file-line-evidence
 Three read-only subagents were run in parallel on the shared machine; their reports were spot-checked against source before integration.
 
 **Comparator subagent (verified):**
-- Confirmed `6.7.0-demo` → `[6,7,0, 0·plain]` equals `6.7.0`; the equality is **pinned by an existing test** `plainQualifierEqualsRelease` (`Tests/AppUpdaterCoreTests/VersionOracleTests.swift:79-85`), so changing it is a deliberate policy change, not a bug-on-bug patch.
+- Confirmed `6.7.0-demo` → `[6,7,0, 0·plain]` equals `6.7.0`; the equality is **pinned by an existing test** `plainQualifierEqualsRelease` (`Tests/AppverCoreTests/VersionOracleTests.swift:79-85`), so changing it is a deliberate policy change, not a bug-on-bug patch.
 - Confirmed `2.21 Nightly 8` unparseable at the space (`VersionComparison.swift:146,203-217`); unknown word with digits also nil (`:224`); `isParseable == false` (`:98`).
 - Confirmed parser mechanics: trim `:123-124,191-196`; v-prefix `:126-130`; +metadata `:132-139`; digit requirement `:141-144`; split `:146`; component `:203-239`; zero-fill compare `:161-171`; lexicographic fallback `:172-182`; `isUpdateAvailable` `VersionOracle.swift:53-61`; `resolve` `:83-150`.
 - Confirmed additional risk cases: garbage installed (`garbage` vs `1.0`) and unknown-word-with-digits (`1x5` vs `1.5`) both make installed unparseable → any parseable claim eligible (`VersionOracle.swift:53-60,103-108,124-127`).

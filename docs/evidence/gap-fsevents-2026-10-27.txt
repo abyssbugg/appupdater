@@ -1,12 +1,12 @@
 GAP #17 — FSEvents live scan-root monitoring (FileSystemMonitor) · lane fsevents
 ================================================================================
-worktree : /Users/datamatics/dev/appupdater/.worktrees/fsevents
+worktree : /Users/datamatics/dev/appver/.worktrees/fsevents
 branch   : gap/fsevents (from main @ 29a222a "ui redesign: MacUpdater-class
            interface — sidebar, real app icons, status pills, detail inspector")
 date     : 2026-10-27
 sole files (git status proof at close):
-    Sources/AppUpdaterCore/Scan/FileSystemMonitor.swift          (new)
-    Tests/AppUpdaterCoreTests/FileSystemMonitorTests.swift       (new)
+    Sources/AppverCore/Scan/FileSystemMonitor.swift          (new)
+    Tests/AppverCoreTests/FileSystemMonitorTests.swift       (new)
     docs/evidence/gap-fsevents-2026-10-27.txt                    (this file)
 
 CONSENT BOUNDARY (LOCKED, repo-wide; encoded in the file header of
@@ -44,7 +44,7 @@ BASELINE TEST COUNT NOTE: main at 29a222a already carried 227 (audit figure);
 the suite re-ran at 227 + 9 = 236, matching the brief's "N = 227 + yours".
 
 LIVE SMOKE (real FSEvents proof — temporary test file, run 3×, then REMOVED):
-  File used: Tests/AppUpdaterCoreTests/LiveSmokeTempTests.swift (deleted after
+  File used: Tests/AppverCoreTests/LiveSmokeTempTests.swift (deleted after
   the runs; committed suite contains nothing real-FS-touching).
   Method: real FileSystemMonitor defaults (live factory, real 2 s window),
   unique NSTemporaryDirectory() dir per run, ONE atomic file write inside the
@@ -156,8 +156,8 @@ LIMITATIONS (honest, per CLAUDE.md §7):
 
 git status --short (ownership compliance, at close, before commit of the 3
 files):
-  ?? Sources/AppUpdaterCore/Scan/FileSystemMonitor.swift
-  ?? Tests/AppUpdaterCoreTests/FileSystemMonitorTests.swift
+  ?? Sources/AppverCore/Scan/FileSystemMonitor.swift
+  ?? Tests/AppverCoreTests/FileSystemMonitorTests.swift
   ?? docs/evidence/gap-fsevents-2026-10-27.txt
 (no line outside this lane's ownership was touched — verified against the
 clean status before this file existed.)
