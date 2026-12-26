@@ -7,7 +7,7 @@
 ## 1. Signing runbook (current reality)
 
 - Current identity: **ad-hoc** (`codesign -s -`) — PROVEN every session by the
-  standing gate `codesign -v --strict build/AppUpdater.app`. This is legal for
+  standing gate `codesign -v --strict build/Appver.app`. This is legal for
   personal use on this machine; it makes NO distribution claim.
 - A dev-class identity (`Spike0 Signing`) exists in the keychain per the
   Phase-1 note; NOT used by `Scripts/make-app.sh` today (adhoc by design —
@@ -36,7 +36,7 @@ Per-release pipeline (each step PROVEN this session — evidence:
 1. `Scripts/make-app.sh release` — assembles the bundle with
    `Sparkle.framework` embedded (+ rpath + nested adhoc signing) and bakes
    `SUFeedURL` + `SUPublicEDKey` + `SUEnableAutomaticChecks=false`.
-2. `ditto -c -k --keepParent build/AppUpdater.app <staging>/AppUpdater-<ver>.zip`.
+2. `ditto -c -k --keepParent build/Appver.app <staging>/Appver-<ver>.zip`.
 3. `sign_update -p <zip>` → prints the `sparkle:edSignature` for the item.
 4. `sign_update --verify <zip> <signature>` → **exit 0**; a one-character
    mutation of the signature → **exit 1, "failed to pass signing verification"**
@@ -51,7 +51,7 @@ one-time per tool per ACL; granted 2026-10-26 on this machine. Headless/CI
 hosts must either pre-provision that ACL or switch the pipeline to
 `--ed-key-file` with a protected key file OUTSIDE the repo.
 
-Boundaries: `SUFeedURL` defaults to `https://releases.appupdater.invalid/…`
+Boundaries: `SUFeedURL` defaults to `https://releases.appver.invalid/…`
 (`.invalid` never resolves → checks fail honestly); automatic checks are
 hard-off; the app installs an update ONLY when the appcast item carries a
 signature verifying against the embedded public key.
@@ -92,8 +92,8 @@ below document WHAT it does.
 
 ### 2b. Release record — v0.1.0 (first public release) — 2026-10-27, receipts
 
-- **Release:** https://github.com/abyssbugg/appupdater/releases/tag/v0.1.0
-  (published 2026-10-27T07:37:23Z; asset `AppUpdater-0.1.0.zip`, 1,615,042
+- **Release:** https://github.com/abyssbugg/Appver/releases/tag/v0.1.0
+  (published 2026-10-27T07:37:23Z; asset `Appver-0.1.0.zip`, 1,615,042
   bytes). Repo made public by the owner the same day → release assets and the
   appcast fetch with no authentication.
 - **Signature chain re-proven independently on the SHIPPED artifact** (not
@@ -106,10 +106,10 @@ below document WHAT it does.
   release asset URL (no binary committed to the tree), values from the
   downloaded artifact, `sparkle:hardwareRequirements arm64` honest (the build
   has no x86_64 slice — Intel Macs are not offered updates). Feed verified
-  LIVE: `raw.githubusercontent.com/abyssbugg/appupdater/main/appcast.xml` →
+  LIVE: `raw.githubusercontent.com/abyssbugg/Appver/main/appcast.xml` →
   HTTP 200 serving the XML.
 - **Baked feed URL:** the released build carries
-  `SUFeedURL = https://raw.githubusercontent.com/abyssbugg/appupdater/main/appcast.xml`
+  `SUFeedURL = https://raw.githubusercontent.com/abyssbugg/Appver/main/appcast.xml`
   (make-app.sh env), `SUEnableAutomaticChecks=false` (manual menu check only),
   EdDSA public key embedded. Ad-hoc signed, personal-use posture (LOCKED
   decision 9) — Gatekeeper caveat documented in the release notes verbatim.
@@ -168,13 +168,13 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
 - **2026-10-27 update — headless progress (PROVEN this session, evidence
   in docs/evidence/audit-2026-10-27.txt):** the CLI's capability surface
   grew since the 2026-10-26 diagnosis. New facts:
-  1. `circleci project get --project gh/abyssbugg/appupdater` again → "No
+  1. `circleci project get --project gh/abyssbugg/Appver` again → "No
      project found", and `circleci org list` reveals WHY at the root: Weanime
      Inc is a STANDALONE org (`VCS -` — no GitHub integration at all), so a
      GitHub-slug project cannot ever exist there.
   2. The project + binding ARE now done, headlessly:
-     `circleci project create appupdater --org circleci/RHaHLgciJFtxBVetTA2nyg`
-     → project `appupdater`, id `0c6d2ca0-20e6-41e4-a7ef-10ff8bd06465`, slug
+     `circleci project create appver --org circleci/RHaHLgciJFtxBVetTA2nyg`
+     → project `appver`, id `0c6d2ca0-20e6-41e4-a7ef-10ff8bd06465`, slug
      `circleci/RHaHLgciJFtxBVetTA2nyg/2Xzy1DPhZUa8tFXqPfQgYk`; then
      `circleci project link` bound THIS checkout (committed
      `.circleci/info.yml`).
@@ -235,10 +235,10 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   `coderabbit review --committed --base-commit <ref> --agent` (first run
   launched against the Phase-5 range; result filed with the session evidence).
 - **Owner web step (one click):** install the CodeRabbit GitHub App on
-  `abyssbugg/appupdater` at coderabbit.ai to enable automatic PR reviews.
+  `abyssbugg/Appver` at coderabbit.ai to enable automatic PR reviews.
 - **2026-10-27 update — DONE:** the owner's GitHub settings show `coderabbitai`
   installation 105861716, and the CodeRabbit "abyssbugg" workspace (Advanced) lists
-  `appupdater` on its Connected-repositories page (repo id 1433959784 in the settings
+  `appver` on its Connected-repositories page (repo id 1433959784 in the settings
   routes). Automatic PR reviews are live; CLI path unchanged.
 
 **Codacy** (cloud static analysis):
@@ -251,7 +251,7 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   configuration-file mode — no second divergent rule set.
 - **Owner web step:** install the Codacy GitHub App on the repo at codacy.com.
 - **2026-10-27 update — DONE:** "Codacy Production" installation 106886062 confirmed in
-  GitHub settings; the dashboard at app.codacy.com/gh/abyssbugg/appupdater/dashboard is
+  GitHub settings; the dashboard at app.codacy.com/gh/abyssbugg/Appver/dashboard is
   live with the repo's analysis.
 - **2026-12-25 calibration:** PR #4's `ACTION_REQUIRED` is gate-policy noise
   (94 new issues: 10 high / 25 medium / 59 minor, zero critical/security; gate
@@ -283,7 +283,7 @@ State per tool — every line PROVEN or an explicit owner-step placeholder:
   owner's GitHub settings; the project was REGISTERED via device-flow authorization
   completed in the owner's Chrome session signed in as `@abyssbugg` (device code
   E8FA-32EC; the two earlier codes expired/terminated unused). `verity auth register
-  --project appupdater` → project id `5fd1fbd6-e317-4760-975d-3418a962648d`,
+  --project appver` → project id `5fd1fbd6-e317-4760-975d-3418a962648d`,
   authenticated as `jlpbyakermansart@gmail.com` (abyssbugg's primary email).
   `verity standard push` → Standard **v1** uploaded (id `04f352a6-9833-4933-b7d6-
   a715351b4de9`, 4 quality + 7 security + 5 custom dimensions incl. the owner-approved

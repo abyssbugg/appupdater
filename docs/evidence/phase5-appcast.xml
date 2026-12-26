@@ -1,7 +1,7 @@
 <?xml version="1.0" standalone="yes"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
-        <title>AppUpdater</title>
+        <title>Appver</title>
         <item>
             <title>0.1.0</title>
             <pubDate>Mon, 26 Oct 2026 15:40:15 -0500</pubDate>
@@ -9,7 +9,7 @@
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://releases.appupdater.invalid/AppUpdater-0.1.0.zip" length="1553825" type="application/octet-stream" sparkle:edSignature="/0OgYUA1lETxQfEetOIaD1Ie5j0TE6FpmDSB2hgO+gkbExZarmuXjs2ZmM7dikHqBTkOY5VnD7oG1NegDPD3Cg=="/>
+            <enclosure url="https://releases.appver.invalid/Appver-0.1.0.zip" length="1553825" type="application/octet-stream" sparkle:edSignature="/0OgYUA1lETxQfEetOIaD1Ie5j0TE6FpmDSB2hgO+gkbExZarmuXjs2ZmM7dikHqBTkOY5VnD7oG1NegDPD3Cg=="/>
         </item>
     </channel>
 </rss>

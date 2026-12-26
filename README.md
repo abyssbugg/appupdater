@@ -1,4 +1,4 @@
-# AppUpdater
+# Appver
 
 A **hybrid** macOS app updater: MacUpdater's execution engine (scan, one-click verified
 install, backups, quit/relaunch, scheduler) combined with Updatest's serverless source
@@ -13,17 +13,17 @@ how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
 
 ## Positioning
 
-AppUpdater is for people who want **MacUpdater-style execution** (verified download,
+Appver is for people who want **MacUpdater-style execution** (verified download,
 pre-swap backup, graceful quit, atomic swap, rollback, scheduler) with **Updatest-style
 serverless sources** (no account, no owner-operated backend, no crowd telemetry). It is
 not a clone of either product and does not copy their proprietary data or code.
 
-| Capability | AppUpdater |
+| Capability | Appver |
 |---|---|
 | Sources | Public Homebrew cask index, app Sparkle appcasts, Mac App Store lookup, GitHub Releases, built-in vendor release APIs (Ghostty, T3 Code), Electron metadata (least-trusted, strictly-newer only), manual pins, verified EdDSA rule packs |
 | Install | HTTPS-only (including redirects), SHA-256 or EdDSA verification, artifact magic check, pre-swap zip backup, code-signature identity check, graceful quit ladder (AppleScript → terminate → opt-in force), atomic swap, optional relaunch |
 | Rollback | Backups list + confirmed restore (refuses while running; overwrite requires explicit opt-in) |
-| Mac App Store | Inform-only by default; optional staged Homebrew adoption (`brew install --cask --adopt`) with paid-app warning and explicit force-override confirmation — AppUpdater never runs brew |
+| Mac App Store | Inform-only by default; optional staged Homebrew adoption (`brew install --cask --adopt`) with paid-app warning and explicit force-override confirmation — Appver never runs brew |
 | Packages / System | Full Homebrew package management (formulae + casks: outdated, pinned, deprecated, disabled, dependencies, adopt/unadopt, sync/repair, update, reinstall, uninstall, cleanup, doctor, Brewfile export) and System tab (macOS Software Update, Homebrew self-update, Command Line Tools, Rosetta; macOS updates staged as owner-run commands) |
 | UI / UX | Updatest-style main window: left icon rail (Apps / Packages / System / Search), Apps table with App / Installed / Available / Source columns, blue Update All, selected-row highlight, Updatest-style detail pane with managed-updater and source cards, Packages and System tables with detail panes, and bottom status bar |
 | Organization | Search, category menu (all/updates/adoptable/skipped/out-of-sync/ignored/warnings/sources/system), source filter, release notes in list, keyboard navigation, tags, per-app ignore/version/auto-check rules, per-app Sparkle channel override |
@@ -39,18 +39,18 @@ execution); PKG and vendor-installer flows stage owner-run commands; macOS syste
 updates, Touch ID for sudo, and admin-required adoption are staged as owner-run commands;
 apps without a public source stay `unknown` rather than guessed; the vendor API adapters
 cover two apps and use the public GitHub Releases API (rate-limited when unauthenticated);
-Updatest Network is a proprietary paid service and is not replicated — AppUpdater offers
+Updatest Network is a proprietary paid service and is not replicated — Appver offers
 an optional serverless community feed instead.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `Sources/AppUpdaterCore` | dependency-free engine: scan, sources, version oracle, installer, schedule, auto-apply gate, notifications, vendor APIs, benchmark harness, … |
-| `Sources/AppUpdaterApp` | SwiftUI window + menu-bar shell (LSUIElement), Sparkle self-update, String Catalog resources |
-| `Sources/appupdater-cli` | `scan` / `check` / `install` (dry-run default, `--apply`) / `security` / `brew-*` / `proxy` / `diagnostics` / `benchmark` / `backups` / `restore`; JSON on stdout |
-| `Sources/AppUpdaterHelper` | built-dormant privileged helper executable (refuses honestly; never runs `installer(8)`) |
-| `Tests/AppUpdaterCoreTests` | Swift Testing suite (XCTest discovery is broken on this toolchain) |
+| `Sources/AppverCore` | dependency-free engine: scan, sources, version oracle, installer, schedule, auto-apply gate, notifications, vendor APIs, benchmark harness, … |
+| `Sources/AppverApp` | SwiftUI window + menu-bar shell (LSUIElement), Sparkle self-update, String Catalog resources |
+| `Sources/appver-cli` | `scan` / `check` / `install` (dry-run default, `--apply`) / `security` / `brew-*` / `proxy` / `diagnostics` / `benchmark` / `backups` / `restore`; JSON on stdout |
+| `Sources/AppverHelper` | built-dormant privileged helper executable (refuses honestly; never runs `installer(8)`) |
+| `Tests/AppverCoreTests` | Swift Testing suite (XCTest discovery is broken on this toolchain) |
 | `Scripts/make-app.sh`, `Scripts/make-release.sh` | bundle assembly + signed release pipeline |
 | `docs/` | architecture (`MACUPDATER-BREAKDOWN.md`), phase history (`BUILD-PLAN.md`), release runbook, threat model, competitive analysis, evidence, full log (`archive/AGENT_LOG.md`) |
 
@@ -58,10 +58,10 @@ an optional serverless community feed instead.
 
 ```
 swift build && swift test
-swift run appupdater-cli scan
-swift run appupdater-cli check --apps Ghostty
-swift run appupdater-cli benchmark
-Scripts/make-app.sh release && open build/AppUpdater.app
+swift run appver-cli scan
+swift run appver-cli check --apps Ghostty
+swift run appver-cli benchmark
+Scripts/make-app.sh release && open build/Appver.app
 ```
 
 ## Security floor

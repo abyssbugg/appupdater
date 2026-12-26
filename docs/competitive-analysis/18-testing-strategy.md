@@ -1,6 +1,6 @@
 # 18 — Testing Strategy (Phase 15)
 
-**Scope:** Current test coverage, gaps, and recommended testing strategy for AppUpdater, informed by competitor behavior and the 65-app inventory.
+**Scope:** Current test coverage, gaps, and recommended testing strategy for Appver, informed by competitor behavior and the 65-app inventory.
 **Evidence:** E-011, E-013–E-020, E-028, E-038
 
 ## 1. Current test state

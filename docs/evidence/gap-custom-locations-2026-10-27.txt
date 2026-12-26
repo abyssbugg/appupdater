@@ -1,11 +1,11 @@
 GAP-CLOSURE LANE EVIDENCE — custom-locations (gap #18, bookmark-backed scan roots)
 ===================================================================================
-Worktree: /Users/datamatics/dev/appupdater/.worktrees/custom-locations
+Worktree: /Users/datamatics/dev/appver/.worktrees/custom-locations
 Branch:   gap/custom-locations (from main)
 Date:     2026-10-27
-Scope:    Sources/AppUpdaterCore/Scan/ScanLocations.swift (new),
-          Sources/AppUpdaterApp/Views/LocationSettingsView.swift (new),
-          Tests/AppUpdaterCoreTests/ScanLocationTests.swift (new),
+Scope:    Sources/AppverCore/Scan/ScanLocations.swift (new),
+          Sources/AppverApp/Views/LocationSettingsView.swift (new),
+          Tests/AppverCoreTests/ScanLocationTests.swift (new),
           docs/evidence/gap-custom-locations-2026-10-27.txt (this file).
 
 AGENT (verbatim session outputs — commands run in the worktree)

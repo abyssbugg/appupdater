@@ -15,7 +15,7 @@
 #
 # Pipeline: gate (build/test/lint) → make-app → codesign → zip → sign_update
 # → verify → gh release create → asset verify → appcast splice → commit+push.
-# APPUPDATER_SKIP_GATE=1 skips step 1 for re-runs (prints a loud warning).
+# APPVER_SKIP_GATE=1 skips step 1 for re-runs (prints a loud warning).
 set -euo pipefail
 
 VERSION="${1:-}"
@@ -47,8 +47,8 @@ fi
 PLAN="release v$VERSION (short $VERSION, build $BUILD) — feed advances sparkle:version $LAST_BUILD → $BUILD"
 
 # --- Gate (§2 items 1–2) ------------------------------------------------------
-if [ "${APPUPDATER_SKIP_GATE:-0}" = "1" ]; then
-    echo "WARNING: APPUPDATER_SKIP_GATE=1 — the §2 gate is NOT re-proven by this run"
+if [ "${APPVER_SKIP_GATE:-0}" = "1" ]; then
+    echo "WARNING: APPVER_SKIP_GATE=1 — the §2 gate is NOT re-proven by this run"
 else
     echo "== gate: build =="
     swift build > /tmp/mkrel_build.log 2>&1 || { grep "error:" /tmp/mkrel_build.log | head -5; die "swift build failed"; }
@@ -70,22 +70,22 @@ if [ "$CHECK" = "1" ]; then
     exit 0
 fi
 echo "== build bundle ($VERSION / build $BUILD) =="
-APPUPDATER_VERSION="$VERSION" APPUPDATER_BUILD="$BUILD" Scripts/make-app.sh release > /tmp/mkrel_make.log 2>&1 || { tail -3 /tmp/mkrel_make.log; die "make-app failed"; }
-codesign -v --strict build/AppUpdater.app || die "bundle signature invalid"
+APPVER_VERSION="$VERSION" APPVER_BUILD="$BUILD" Scripts/make-app.sh release > /tmp/mkrel_make.log 2>&1 || { tail -3 /tmp/mkrel_make.log; die "make-app failed"; }
+codesign -v --strict build/Appver.app || die "bundle signature invalid"
 
 # --- Zip + sign (§1b steps 2–4) -----------------------------------------------
-ZIP="build/AppUpdater-$VERSION.zip"
+ZIP="build/Appver-$VERSION.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent build/AppUpdater.app "$ZIP"
+ditto -c -k --keepParent build/Appver.app "$ZIP"
 ZIP_BYTES="$(stat -f %z "$ZIP")"
 SIG="$(.build/artifacts/sparkle/Sparkle/bin/sign_update -p "$ZIP")"
 .build/artifacts/sparkle/Sparkle/bin/sign_update --verify "$ZIP" "$SIG" || die "signature failed verification"
 
 # --- Release (asset must exist before the appcast references it) ---------------
 echo "== gh release create v$VERSION =="
-gh release create "v$VERSION" "$ZIP" --title "AppUpdater $VERSION" --notes-file "$NOTES" > /dev/null
-ASSET_URL="https://github.com/abyssbugg/appupdater/releases/download/v$VERSION/AppUpdater-$VERSION.zip"
-gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"AppUpdater-$VERSION.zip\") | .size" | grep -qx "$ZIP_BYTES" \
+gh release create "v$VERSION" "$ZIP" --title "Appver $VERSION" --notes-file "$NOTES" > /dev/null
+ASSET_URL="https://github.com/abyssbugg/Appver/releases/download/v$VERSION/Appver-$VERSION.zip"
+gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"Appver-$VERSION.zip\") | .size" | grep -qx "$ZIP_BYTES" \
     || die "uploaded asset size mismatch — refusing to publish a feed that points at wrong bytes"
 
 # --- Appcast splice (newest item on top) + commit -------------------------------
@@ -114,4 +114,4 @@ git commit -q -m "release v$VERSION: appcast item (build $BUILD, EdDSA-verified)
 git push -q origin main
 echo "RELEASED: v$VERSION — feed item committed and pushed (CircleCI gates the feed commit)"
 echo "  asset: $ASSET_URL"
-echo "  feed : https://raw.githubusercontent.com/abyssbugg/appupdater/main/appcast.xml"
+echo "  feed : https://raw.githubusercontent.com/abyssbugg/Appver/main/appcast.xml"

@@ -1,12 +1,12 @@
 # 10 — UI/UX Analysis (Phase 9)
 
-**Scope:** User-facing surfaces of AppUpdater, Updatest, and MacUpdater: navigation, information architecture, update actions, settings, menu bar, accessibility, and visual design.
+**Scope:** User-facing surfaces of Appver, Updatest, and MacUpdater: navigation, information architecture, update actions, settings, menu bar, accessibility, and visual design.
 **Evidence:** E-003, E-004, E-007, E-008, E-009, E-010, E-019, E-021, E-040
 **Limitation:** Live Accessibility-tree observation was blocked this session (E-021). Findings rely on prior live captures (2026-10-29 and 2026-11-05, E-009/E-010), screenshots (E-040), bundled docs/strings (E-007), and source review (E-019). Current Updatest 3.1.3 UI may differ from the 2026-11-05 capture.
 
 ## 1. Surface inventory
 
-| Surface | AppUpdater | Updatest 3.1.3 | MacUpdater 3.5.0 |
+| Surface | Appver | Updatest 3.1.3 | MacUpdater 3.5.0 |
 |---|---|---|---|
 | Main window | SwiftUI split view: sidebar (Updates/Installed), toolbar (Filter/Sort/Source/layout), app list, detail inspector | SwiftUI: sidebar Apps/Packages, capsule tabs Updates(N)/Installed/Search, toolbar Filter/Sort/List/Source/Box/Skip, list + detail | AppKit: segmented All Apps/Outdated Apps, always-visible search field, "Show all apps" popup, table columns Application/Installed/Newest/ℹ️/Update, toolbar Apps/Discover |
 | Menu bar | LSUIElement status item; menu: header, Check, Open, Quit (duplicate), Self-Update, schedule lines | Status item with live count badge ("⬆ 7"); menu: App Updates (7) submenu, Refresh, Open, Settings, Check, Quit | LSUIElement; status menu (INFERRED; not captured) |
@@ -19,7 +19,7 @@
 
 ## 2. Prior live audit findings (2026-10-29, E-009)
 
-**AppUpdater issues:**
+**Appver issues:**
 1. **[P0] Internal doc references leak into UI** — Storefront card rendered verbatim engineering text ("storefront USA is not on the documented 28-country exclusion list (MACUPDATER-FINDINGS.md §3.2 …)"). Must be plain user language.
 2. **[P0] UI contradicts itself** — window title/menu said "All 84 apps up to date" while every row pill said "Not checked". Honesty violation.
 3. **[P1] Two "Quit" items** in status menu.
@@ -35,11 +35,11 @@
 
 **Updatest strengths to adopt:** menu-bar count badge; "App Updates (N)" submenu; per-row source attribution + inline Update buttons + Update All + section count; blue "→ new version" transition; running-app indicator; source-freshness footer; always-visible search + Updates/Installed tabs; clean empty-state inspector.
 
-**Where AppUpdater was ahead:** per-app security panel (signature/Gatekeeper/receipts/artifact probes), storefront verdicts, per-app rules + decision-14 gated auto-apply with receipts, richer schedule facts, Terminal typing with per-use consent, MAS→cask adopt staging, pkg/vendor staged owner commands, CLI parity, verified-install security floor.
+**Where Appver was ahead:** per-app security panel (signature/Gatekeeper/receipts/artifact probes), storefront verdicts, per-app rules + decision-14 gated auto-apply with receipts, richer schedule facts, Terminal typing with per-use consent, MAS→cask adopt staging, pkg/vendor staged owner commands, CLI parity, verified-install security floor.
 
 ## 3. Prior live audit findings (2026-11-05, E-010)
 
-**Pixel parity (Updatest vs AppUpdater main surface): NEAR-PIXEL PARITY.**
+**Pixel parity (Updatest vs Appver main surface): NEAR-PIXEL PARITY.**
 - Identical: centered capsule tabs (Updates(N) | Installed | 🔍), toolbar verbs (Filter/Sort/Source/layout), row anatomy (icon / bold name / gray installed → blue newest / source label / Update… pill / link), "No Selection" detail pane, footer schedule chip.
 - Ours has, Updatest lacks: **Update All** pill next to "Available (N)".
 - Updatest has, ours lacks:
@@ -76,7 +76,7 @@
 
 ## 5. UX comparison summary
 
-| Dimension | AppUpdater | Updatest | MacUpdater |
+| Dimension | Appver | Updatest | MacUpdater |
 |---|---|---|---|
 | Action dashboard feel | Inspector-driven; improving | Strong: count badge, per-row source + Update, Update All, freshness footer | Dense table; power-user filters/tags/ignores |
 | Honesty of states | Good pills but P0 contradiction observed | Clear Available/Installed separation | "up-to-date and hidden" summary |

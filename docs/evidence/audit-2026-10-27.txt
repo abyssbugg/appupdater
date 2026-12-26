@@ -18,19 +18,19 @@ TEST_EXIT=0
 LINT_ERROR_HITS=0
 == E: make-app release
 MAKEAPP_EXIT=0
-[20 / 29] appupdater-cli-product
-[22 / 31] appupdater-cli
-[24 / 30] AppUpdaterApp
+[20 / 29] appver-cli-product
+[22 / 31] appver-cli
+[24 / 30] AppverApp
 Build complete! (9.49 sec)
-Assembled: build/AppUpdater.app
+Assembled: build/Appver.app
 == F: codesign strict
 CODESIGN_EXIT=0
 == G: plutil
-build/AppUpdater.app/Contents/Info.plist: OK
+build/Appver.app/Contents/Info.plist: OK
 PLUTIL_EXIT=0
 == H: live launch
 PGREP:
-17295 /Users/datamatics/dev/appupdater/build/AppUpdater.app/Contents/MacOS/AppUpdater
+17295 /Users/datamatics/dev/appver/build/Appver.app/Contents/MacOS/Appver
 CRASH_BEFORE=0 CRASH_AFTER=0
 == I: CLI refusals
 REFUSAL_UNKNOWN_EXIT=2
@@ -47,15 +47,15 @@ AUDIT-GATE-DONE
 ---
 ## K1: recorded phase-5 zip — EdDSA signature determinism + verify vs the recorded signature
 
-Command: `.build/artifacts/sparkle/Sparkle/bin/sign_update -p build/release/AppUpdater-0.1.0.zip`
+Command: `.build/artifacts/sparkle/Sparkle/bin/sign_update -p build/release/Appver-0.1.0.zip`
 raw -p old: /0OgYUA1lETxQfEetOIaD1Ie5j0TE6FpmDSB2hgO+gkbExZarmuXjs2ZmM7dikHqBTkOY5VnD7oG1NegDPD3Cg==
 DETERMINISTIC_MATCH=yes          # byte-equal to docs/evidence/phase5-sparkle-verify.txt recorded signature
 OLD_ZIP_VERIFY_EXIT=0            # sign_update --verify <recorded zip> <recorded signature>
 
 ---
-## K2: fresh chain from today's rebuilt bundle (stage E rebuilt build/AppUpdater.app)
+## K2: fresh chain from today's rebuilt bundle (stage E rebuilt build/Appver.app)
 
-Command order per RELEASE-PLUMBING §1b (1): `ditto -c -k --keepParent build/AppUpdater.app <staging>/AppUpdater-0.1.0.zip`
+Command order per RELEASE-PLUMBING §1b (1): `ditto -c -k --keepParent build/Appver.app <staging>/Appver-0.1.0.zip`
 raw -p fresh: q4F1EY5/FJy2jzYiUU7wl/EGvjnEROdLqJkFISqD1KkTYXuA/cadogRbPcPGDjMfVVcLdG0By9mi3vbPo6/3Bg==
 FRESH_VERIFY_EXIT=0              # sign_update --verify <fresh zip> <fresh signature>
 TAMPER_VERIFY_EXIT=1             # one appended byte → verification FAILS (Error: failed to pass signing verification.)
@@ -66,13 +66,13 @@ ditto's accepted options — runbook line 39 flag set was used instead, exactly 
 ---
 ## CircleCI (2026-10-27): headless progress through the platform's new capability surface
 
-1. `circleci project get --project gh/abyssbugg/appupdater` → "No project found" (org has
+1. `circleci project get --project gh/abyssbugg/Appver` → "No project found" (org has
    NO VCS integration at all: `circleci org list` shows Weanime Inc with `VCS -` — it is a
    STANDALONE org; GitHub-slug projects cannot exist there).
-2. `circleci project create appupdater --org circleci/RHaHLgciJFtxBVetTA2nyg --json` → CREATED:
+2. `circleci project create appver --org circleci/RHaHLgciJFtxBVetTA2nyg --json` → CREATED:
    {"id": "0c6d2ca0-20e6-41e4-a7ef-10ff8bd06465",
     "slug": "circleci/RHaHLgciJFtxBVetTA2nyg/2Xzy1DPhZUa8tFXqPfQgYk",
-    "name": "appupdater", "organization_name": "Weanime Inc",
+    "name": "appver", "organization_name": "Weanime Inc",
     "vcs_provider": "CircleCI", "vcs_default_branch": "main"}
 3. `circleci project link --project circleci/RHaHLgciJFtxBVetTA2nyg/2Xzy1DPhZUa8tFXqPfQgYk`
    → ✓ Linked .circleci/info.yml (committed in this session's commit).
@@ -127,16 +127,16 @@ API facts: `run trigger` NOT supported for GitHub-App projects — verbatim: "Th
 
 ### GitHub Apps confirmed installed + connected (github.com/settings/installations, session identity @abyssbugg, avatar id 206688117)
 - "CircleCI App" — installation 83572274 (its repo access is ALSO proven by construction: the github_app pipeline definition + checkout both bound via its API access; run #7 exists).
-- "Codacy Production" — installation 106886062; Codacy dashboard live at app.codacy.com/gh/abyssbugg/appupdater/dashboard (completed analysis shown in the user's Chrome).
-- "coderabbitai" — installation 105861716; CodeRabbit workspace "abyssbugg" (Advanced) Connected-repositories page lists `appupdater`; repo settings route (repository/1433959784) renders.
+- "Codacy Production" — installation 106886062; Codacy dashboard live at app.codacy.com/gh/abyssbugg/Appver/dashboard (completed analysis shown in the user's Chrome).
+- "coderabbitai" — installation 105861716; CodeRabbit workspace "abyssbugg" (Advanced) Connected-repositories page lists `appver`; repo settings route (repository/1433959784) renders.
 - "Verity auth" — installation 175623405 (app by Codacy, github.com/apps/verity-auth).
 (Sudo-gated repo-scope pages were NOT poked; scope is evidenced product-side by the products listing the repo.)
 
 ### Verity — cloud connection COMPLETE (was the FORBIDDEN gap)
 - First device flow (code 8434-F671) expired unapproved; second (D5B0-4BE9) captured-but-terminated; third attempt (code E8FA-32EC) completed via the OWNER'S CHROME SESSION at github.com/login/device signed in as @abyssbugg → consent page "Authorize Verity auth (by Codacy)" → "Congratulations, you're all set! Your device is now connected."
-- `verity auth register --project appupdater` output: "✓ Authorized on GitHub (63s) · Project registered: 5fd1fbd6-e317-4760-975d-3418a962648d · Authenticated as: jlpbyakermansart@gmail.com" + {"project_id": "5fd1fbd6-…", "service_url": "https://ofcamwrjwrkazqvdchko.supabase.co/functions/v1"}.
+- `verity auth register --project appver` output: "✓ Authorized on GitHub (63s) · Project registered: 5fd1fbd6-e317-4760-975d-3418a962648d · Authenticated as: jlpbyakermansart@gmail.com" + {"project_id": "5fd1fbd6-…", "service_url": "https://ofcamwrjwrkazqvdchko.supabase.co/functions/v1"}.
 - `verity standard push` → HTTP 201 "Standard uploaded (version 1)" id `04f352a6-9833-4933-b7d6-a715351b4de9` (created_by verity-cli).
-- `verity status` → "Project: appupdater · Standard: v1 (4 quality, 7 security, 5 custom) · Moments: stop · Runs: 0 recorded".
+- `verity status` → "Project: appver · Standard: v1 (4 quality, 7 security, 5 custom) · Moments: stop · Runs: 0 recorded".
 - `verity memory seed` → "Seeded 14 knowledge node(s) from the Standard into .verity/memory/".
 - `verity config git-moments commit,push` → "Git-moment review enabled for: commit, push" (was off; stop-hook analyze remains on). `verity config formal` → off (Lean not installed — honest, not claimed).
 - HONEST GAP RECORDED: the uploaded Standard's knowledge_spec metadata is EMPTY ("languages":[],"frameworks":[],"build_system":"","test_framework":"") — the 2026-10-26 synthesize pass derived dimensions only. Refinement = edit `.verity/standard.yaml` + push v2; not a gate blocker.

@@ -1,64 +1,64 @@
 ID,Title,Severity,Category,Product,Evidence,Status,Recommended action,Backlog ID
-IR-01,MAS receipt path wrong; MAS source never runs,P0,Correctness,AppUpdater,E-018,Open,Check Contents/_MASReceipt/receipt with legacy fallback; fixture test,BL-01
-IR-02,Sparkle current apps reported unknown (source returns nil),P0,Correctness,AppUpdater,"E-013,E-019",Open,Return newest admissible item; oracle classifies current/update,BL-02
-IR-03,Orca false cask match suppresses real update 1.4.319,P0,Correctness,AppUpdater,E-015,Open,Exact bundle-ID match; no lower-version cask suppression without contradiction,BL-03
-IR-04,No code-signature/team-ID verification of downloaded app,P0,Security,AppUpdater,E-019,Open,Capture team ID; verify SecStaticCode before swap; refuse mismatch,BL-13
-IR-05,EdDSA verification not implemented; Sparkle detect-only,P0,Security,AppUpdater,E-019,Open,Verify sparkle:edSignature + SUPublicEDKey; SHA-256 for Sparkle artifacts,BL-14
-IR-06,Auto-apply UI unwired; gate incomplete,P0,Security/consent,AppUpdater,E-019,Open,Settings UI global+per-app OFF + receipt; gate checks sha256/URL kind/user-space,BL-16
-IR-07,UI internal doc references leak (prior audit),P0,UX/honesty,AppUpdater,E-009,Fixed in source (verified 2026-12-24),Remove engineering text; plain language; regression test,BL-22
-IR-08,UI says all up to date while rows say not checked (prior audit),P0,UX/honesty,AppUpdater,E-009,Fixed in source (verified 2026-12-24),Fix summary derivation; test,BL-22
-IR-09,Parallels false positive (hyphen build),P1,Correctness,AppUpdater,E-014,Open,Normalize cask X.Y.Z-BUILD; short/build separation,BL-05
-IR-10,Brave version scheme mismatch (latent false negative),P1,Correctness,AppUpdater,E-017,Open,Vendor adapter for Chromium prefix,BL-06
-IR-11,Grammarly missed (target object + feed discovery),P1,Correctness,AppUpdater,E-016,Open,Parse object targets; known-feed/binary scan,BL-07
-IR-12,ExpressVPN cask installer artifact not matched,P1,Correctness,AppUpdater,E-013,Open,Recognize installer artifact app names,BL-08
-IR-13,ByteRover Electron feed 404; only latest-mac.yml tried,P1,Correctness,AppUpdater,"E-013,E-020",Open,Try arm64/universal/RELEASES.json; explicit failure/attribution,BL-09
-IR-14,Tern GitHub discovery gap (Sparkle-only harvest),P1,Correctness,AppUpdater,E-013,Open,Scan bundle for GitHub links,BL-10
-IR-15,Muse matched to wrong cask (4.0 vs 18.2),P1,Correctness,AppUpdater,E-013,Open,Exact bundle-ID match; prefer Sparkle when feed exists,BL-04
-IR-16,Sparkle build-only mismatch dropped,P1,Correctness,AppUpdater,E-019,Open,"Select by short version, build tiebreak",BL-11
-IR-17,No overall check timeout; cask revalidation stalls 60–300 s,P1,Reliability,AppUpdater,E-020,Open,Per-source + overall deadline; cancellation; partial results,BL-17
-IR-18,Proxy not applied to Sparkle/Electron sources,P1,Reliability,AppUpdater,E-019,Open,Inject proxy session into all sources,BL-18
-IR-19,Duplicate bundle IDs collide in rules/install/selection,P1,Data model,AppUpdater,E-019,Open,Row ID = path; key rules/install by row,BL-12
-IR-20,~/Applications not scanned by default,P1,Parity,AppUpdater,E-013,Open,Add ~/Applications default root,BL-24
-IR-21,No relaunch after clicked install,P1,UX,AppUpdater,E-019,Open,Relaunch option/default,BL-19
-IR-22,Update… offered for uninstallable updates,P1,UX/honesty,AppUpdater,E-019,Open,canUpdateInApp from plan feasibility; disable/annotate,BL-15
-IR-23,MenuBar Settings… only shows main window,P1,UX,AppUpdater,E-019,Open,Open settings sheet,BL-23
-IR-24,Schedule depth not surfaced; copy contradicts behavior,P1,UX/honesty,AppUpdater,E-019,Open,Expose offline deferral/active window; fix copy,BL-23
-IR-25,No menu-bar count badge / pending submenu,P1,Parity,AppUpdater,E-009,Open,Add badge + submenu; remove duplicate Quit,BL-23
-IR-26,No per-row source attribution/inline Update parity,P1,Parity,AppUpdater,"E-009,E-010",Open,"Source label, inline Update, source links",BL-25
-IR-27,No Packages tab / non-app software,P2,Parity,AppUpdater,"E-010,E-022",Open,Brew formula index + system updates,BL-26
-IR-28,No source-freshness footer,P2,Parity,AppUpdater,E-010,Open,Cask refresh + schedule chips,BL-27
-IR-29,No layout modes (list/box),P2,Parity,AppUpdater,E-010,Open,Add layout modes,BL-28
-IR-30,No advanced filters/temporary ignores/tags,P2,Parity,AppUpdater,E-010,Open,Add filters/ignores/tags,BL-35
-IR-31,No release-notes webview,P2,Parity,AppUpdater,E-010,Open,Add release notes webview,BL-29
-IR-32,No migration assistant,P2,Parity,AppUpdater,E-010,Open,Add migration assistant,BL-29
-IR-33,No paid/major-upgrade policy,P2,Parity,AppUpdater,E-007,Open,Add policy + badge,BL-30
-IR-34,No per-app channel override,P2,Parity,AppUpdater,E-019,Open,Add channel setting,BL-30
-IR-35,Privileged helper has no executable target,P2,Parity/security,AppUpdater,"E-019,E-004",Open,Add helper target + SMAppService wiring,BL-31
-IR-36,No crash reporting/diagnostics export,P2,Parity,AppUpdater,E-004,Open,Opt-in crash reporter + diagnostics export,BL-34
-IR-37,No localization,P2,Parity,AppUpdater,E-027,Open,String Catalog,BL-33
-IR-38,No icon cache,P2,Performance,AppUpdater,E-019,Open,Cache NSWorkspace icons,BL-28
-IR-39,No keyboard navigation/context menus on rows,P2,UX/a11y,AppUpdater,E-019,Open,Add focus/keyboard/context menu,BL-28
-IR-40,No Update All confirmation,P2,UX,AppUpdater,E-019,Open,Confirmation dialog,BL-20
-IR-41,No rollback/restore UI,P2,UX,AppUpdater,E-019,Open,Restore from backup,BL-32
-IR-42,No vendor API source,P2,Parity,AppUpdater,E-013,Open,Vendor API adapters,BL-36
-IR-43,No MAS force-update/MAS→vendor replacement UI,P2,Parity,AppUpdater,E-019,Open,Wire MASAdopt flow,BL-37
-IR-44,No benchmark harness/CI thresholds,P2,Reliability,AppUpdater,E-020,Open,CLI --benchmark + CI,BL-38
-IR-45,Competitor risk: MacUpdater discontinued 2026-01-01; DB until 2026-12-31,Info,Market,MacUpdater,E-035,Observed,Position AppUpdater as maintained serverless alternative,BL-39
+IR-01,MAS receipt path wrong; MAS source never runs,P0,Correctness,Appver,E-018,Open,Check Contents/_MASReceipt/receipt with legacy fallback; fixture test,BL-01
+IR-02,Sparkle current apps reported unknown (source returns nil),P0,Correctness,Appver,"E-013,E-019",Open,Return newest admissible item; oracle classifies current/update,BL-02
+IR-03,Orca false cask match suppresses real update 1.4.319,P0,Correctness,Appver,E-015,Open,Exact bundle-ID match; no lower-version cask suppression without contradiction,BL-03
+IR-04,No code-signature/team-ID verification of downloaded app,P0,Security,Appver,E-019,Open,Capture team ID; verify SecStaticCode before swap; refuse mismatch,BL-13
+IR-05,EdDSA verification not implemented; Sparkle detect-only,P0,Security,Appver,E-019,Open,Verify sparkle:edSignature + SUPublicEDKey; SHA-256 for Sparkle artifacts,BL-14
+IR-06,Auto-apply UI unwired; gate incomplete,P0,Security/consent,Appver,E-019,Open,Settings UI global+per-app OFF + receipt; gate checks sha256/URL kind/user-space,BL-16
+IR-07,UI internal doc references leak (prior audit),P0,UX/honesty,Appver,E-009,Fixed in source (verified 2026-12-24),Remove engineering text; plain language; regression test,BL-22
+IR-08,UI says all up to date while rows say not checked (prior audit),P0,UX/honesty,Appver,E-009,Fixed in source (verified 2026-12-24),Fix summary derivation; test,BL-22
+IR-09,Parallels false positive (hyphen build),P1,Correctness,Appver,E-014,Open,Normalize cask X.Y.Z-BUILD; short/build separation,BL-05
+IR-10,Brave version scheme mismatch (latent false negative),P1,Correctness,Appver,E-017,Open,Vendor adapter for Chromium prefix,BL-06
+IR-11,Grammarly missed (target object + feed discovery),P1,Correctness,Appver,E-016,Open,Parse object targets; known-feed/binary scan,BL-07
+IR-12,ExpressVPN cask installer artifact not matched,P1,Correctness,Appver,E-013,Open,Recognize installer artifact app names,BL-08
+IR-13,ByteRover Electron feed 404; only latest-mac.yml tried,P1,Correctness,Appver,"E-013,E-020",Open,Try arm64/universal/RELEASES.json; explicit failure/attribution,BL-09
+IR-14,Tern GitHub discovery gap (Sparkle-only harvest),P1,Correctness,Appver,E-013,Open,Scan bundle for GitHub links,BL-10
+IR-15,Muse matched to wrong cask (4.0 vs 18.2),P1,Correctness,Appver,E-013,Open,Exact bundle-ID match; prefer Sparkle when feed exists,BL-04
+IR-16,Sparkle build-only mismatch dropped,P1,Correctness,Appver,E-019,Open,"Select by short version, build tiebreak",BL-11
+IR-17,No overall check timeout; cask revalidation stalls 60–300 s,P1,Reliability,Appver,E-020,Open,Per-source + overall deadline; cancellation; partial results,BL-17
+IR-18,Proxy not applied to Sparkle/Electron sources,P1,Reliability,Appver,E-019,Open,Inject proxy session into all sources,BL-18
+IR-19,Duplicate bundle IDs collide in rules/install/selection,P1,Data model,Appver,E-019,Open,Row ID = path; key rules/install by row,BL-12
+IR-20,~/Applications not scanned by default,P1,Parity,Appver,E-013,Open,Add ~/Applications default root,BL-24
+IR-21,No relaunch after clicked install,P1,UX,Appver,E-019,Open,Relaunch option/default,BL-19
+IR-22,Update… offered for uninstallable updates,P1,UX/honesty,Appver,E-019,Open,canUpdateInApp from plan feasibility; disable/annotate,BL-15
+IR-23,MenuBar Settings… only shows main window,P1,UX,Appver,E-019,Open,Open settings sheet,BL-23
+IR-24,Schedule depth not surfaced; copy contradicts behavior,P1,UX/honesty,Appver,E-019,Open,Expose offline deferral/active window; fix copy,BL-23
+IR-25,No menu-bar count badge / pending submenu,P1,Parity,Appver,E-009,Open,Add badge + submenu; remove duplicate Quit,BL-23
+IR-26,No per-row source attribution/inline Update parity,P1,Parity,Appver,"E-009,E-010",Open,"Source label, inline Update, source links",BL-25
+IR-27,No Packages tab / non-app software,P2,Parity,Appver,"E-010,E-022",Open,Brew formula index + system updates,BL-26
+IR-28,No source-freshness footer,P2,Parity,Appver,E-010,Open,Cask refresh + schedule chips,BL-27
+IR-29,No layout modes (list/box),P2,Parity,Appver,E-010,Open,Add layout modes,BL-28
+IR-30,No advanced filters/temporary ignores/tags,P2,Parity,Appver,E-010,Open,Add filters/ignores/tags,BL-35
+IR-31,No release-notes webview,P2,Parity,Appver,E-010,Open,Add release notes webview,BL-29
+IR-32,No migration assistant,P2,Parity,Appver,E-010,Open,Add migration assistant,BL-29
+IR-33,No paid/major-upgrade policy,P2,Parity,Appver,E-007,Open,Add policy + badge,BL-30
+IR-34,No per-app channel override,P2,Parity,Appver,E-019,Open,Add channel setting,BL-30
+IR-35,Privileged helper has no executable target,P2,Parity/security,Appver,"E-019,E-004",Open,Add helper target + SMAppService wiring,BL-31
+IR-36,No crash reporting/diagnostics export,P2,Parity,Appver,E-004,Open,Opt-in crash reporter + diagnostics export,BL-34
+IR-37,No localization,P2,Parity,Appver,E-027,Open,String Catalog,BL-33
+IR-38,No icon cache,P2,Performance,Appver,E-019,Open,Cache NSWorkspace icons,BL-28
+IR-39,No keyboard navigation/context menus on rows,P2,UX/a11y,Appver,E-019,Open,Add focus/keyboard/context menu,BL-28
+IR-40,No Update All confirmation,P2,UX,Appver,E-019,Open,Confirmation dialog,BL-20
+IR-41,No rollback/restore UI,P2,UX,Appver,E-019,Open,Restore from backup,BL-32
+IR-42,No vendor API source,P2,Parity,Appver,E-013,Open,Vendor API adapters,BL-36
+IR-43,No MAS force-update/MAS→vendor replacement UI,P2,Parity,Appver,E-019,Open,Wire MASAdopt flow,BL-37
+IR-44,No benchmark harness/CI thresholds,P2,Reliability,Appver,E-020,Open,CLI --benchmark + CI,BL-38
+IR-45,Competitor risk: MacUpdater discontinued 2026-01-01; DB until 2026-12-31,Info,Market,MacUpdater,E-035,Observed,Position Appver as maintained serverless alternative,BL-39
 IR-46,Updatest Hopper demo update (6.7.0-demo → 6.7.0),Info,Policy,Updatest,E-013,Observed,Decide demo/trial policy explicitly,BL-21
 IR-47,MacUpdater localization discrepancy (site 9 languages vs bundle en/Base),Info,Parity,MacUpdater,E-027,Observed,No action; note for parity claims,—
 IR-48,MacUpdater helper not installed; XPC/AppScanHelper errors in log,Info,Reliability,MacUpdater,"E-006,E-031",Observed,No action; competitor reliability note,—
 IR-49,Updatest ATS NSAllowsArbitraryLoads true,Info,Security,Updatest,E-003,Observed,No action; our HTTPS-only floor is stronger,—
 IR-50,Updatest/MacUpdater live UI not observed this session (Accessibility),Info,Limitation,Both,E-021,Open,Re-run live UI audit when Accessibility granted,—
-IR-51,Demo suffix compares equal to release (Hopper),P1,Correctness,AppUpdater,E-053,Open,Explicit demo/SKU policy; never silent equal; label paid upgrade,BL-41
-IR-52,Space-labeled version unparseable; false-update risk (AdGuard),P1,Correctness,AppUpdater,E-054,Open,Normalize spaces/channel labels; refuse unparseable installed,BL-41
-IR-53,Download has no retry/resume/progress,P1,Reliability,AppUpdater,E-055,Open,DownloadManager v2: retry/backoff/resume/progress,BL-42
-IR-54,Graceful-only quit aborts installs for modal apps,P1,Reliability,AppUpdater,E-056,Open,Quit escalation ladder (AppleScript quit -> terminate -> forceTerminate) with receipt,BL-43
-IR-55,Multi-instance quit only asks first instance,P1,Reliability,AppUpdater,E-056,Open,Sweep all instances; verify none remain,BL-43
-IR-56,Unbounded check fan-out (no concurrency cap),P1,Reliability,AppUpdater,E-057,Open,Bounded concurrency + overall deadline,BL-44
-IR-57,Numeric prerelease differs from semver,P2,Correctness,AppUpdater,E-053,Open,Semver numeric rule or document deviation,BL-41
-IR-58,Nightly/stable words collapse to release rank,P2,Correctness,AppUpdater,E-053,Open,Channel-aware policy,BL-41
+IR-51,Demo suffix compares equal to release (Hopper),P1,Correctness,Appver,E-053,Open,Explicit demo/SKU policy; never silent equal; label paid upgrade,BL-41
+IR-52,Space-labeled version unparseable; false-update risk (AdGuard),P1,Correctness,Appver,E-054,Open,Normalize spaces/channel labels; refuse unparseable installed,BL-41
+IR-53,Download has no retry/resume/progress,P1,Reliability,Appver,E-055,Open,DownloadManager v2: retry/backoff/resume/progress,BL-42
+IR-54,Graceful-only quit aborts installs for modal apps,P1,Reliability,Appver,E-056,Open,Quit escalation ladder (AppleScript quit -> terminate -> forceTerminate) with receipt,BL-43
+IR-55,Multi-instance quit only asks first instance,P1,Reliability,Appver,E-056,Open,Sweep all instances; verify none remain,BL-43
+IR-56,Unbounded check fan-out (no concurrency cap),P1,Reliability,Appver,E-057,Open,Bounded concurrency + overall deadline,BL-44
+IR-57,Numeric prerelease differs from semver,P2,Correctness,Appver,E-053,Open,Semver numeric rule or document deviation,BL-41
+IR-58,Nightly/stable words collapse to release rank,P2,Correctness,Appver,E-053,Open,Channel-aware policy,BL-41
 IR-59,Updatest Network paid crowd source not matched,P2,Parity,Updatest,E-058,Observed,Evaluate serverless equivalent or vendor API; document gap,BL-47
 IR-60,Updatest System updates tab not matched,P2,Parity,Updatest,E-059,Observed,SystemUpdateSource (gdmf/swscan) or explicit out-of-scope,BL-46
-IR-61,Schedule settings copy says nothing is ever applied by itself while auto-apply pass runs,P1,UX/honesty,AppUpdater,E-056,Open,Fix copy; align with auto-apply default OFF + receipt,BL-48
-IR-62,DMG authenticity comment overstates deploy check (no signature validation),P1,Security,AppUpdater,E-019,Open,Implement signature verification; correct comments/receipts,BL-13
-IR-63,InstallPlanner accepts whitespace-only sha256 while downloader rejects,P2,Correctness,AppUpdater,E-055,Open,Normalize/validate sha256 in planner (shared helper),BL-42
+IR-61,Schedule settings copy says nothing is ever applied by itself while auto-apply pass runs,P1,UX/honesty,Appver,E-056,Open,Fix copy; align with auto-apply default OFF + receipt,BL-48
+IR-62,DMG authenticity comment overstates deploy check (no signature validation),P1,Security,Appver,E-019,Open,Implement signature verification; correct comments/receipts,BL-13
+IR-63,InstallPlanner accepts whitespace-only sha256 while downloader rejects,P2,Correctness,Appver,E-055,Open,Normalize/validate sha256 in planner (shared helper),BL-42

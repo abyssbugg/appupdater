@@ -28,13 +28,13 @@
 - Per-app Sparkle channel override store + UI (`ChannelOverrideStoreTests`, Sparkle override tests).
 - Schedule depth surfaced in UI: offline deferral + active window with validation.
 - Localization: String Catalog (`Localizable.xcstrings`) compiled to en/es `Localizable.strings` and copied into the assembled app bundle.
-- Built-dormant `AppUpdaterHelper` executable (T18): speaks HelperRequest/HelperResponse, always refuses honestly, never runs `installer(8)` or SMAppService.
+- Built-dormant `AppverHelper` executable (T18): speaks HelperRequest/HelperResponse, always refuses honestly, never runs `installer(8)` or SMAppService.
 
 ### M4 — Differentiation
 - Vendor API adapters (T19): `VendorAPISource` for Ghostty and T3 Code public GitHub Releases, `.vendor` source kind ranked above cask, channel policy, asset pick, build parse, 7 tests. ego lite deliberately excluded after live verification showed its GitHub releases are the separately-versioned ego-browser Skill package, not the app; cask remains its source. Evaluation memo: `28-vendor-api-and-network-evaluation.md`.
 - Rollback UI (T20): `BackupRestore.swift` (list backups, verified restore, running-app refusal, overwrite guard, displaced-copy retention), `BackupsSheet`, AppState restore flow, 5 restore tests, CLI `backups` / `restore`.
 - MAS force-update UI: explicit force-override toggle + destructive confirmation in the detail card; force decision still stages the owner-run command with warning receipts.
-- Benchmark harness: `BenchmarkHarness` + CLI `benchmark` / `--benchmark` with thresholds, wired into CircleCI (`swift run appupdater-cli --benchmark`); inventory scan optimized with metadata-only signature probe (live scan 29.4s → 248ms).
+- Benchmark harness: `BenchmarkHarness` + CLI `benchmark` / `--benchmark` with thresholds, wired into CircleCI (`swift run appver-cli --benchmark`); inventory scan optimized with metadata-only signature probe (live scan 29.4s → 248ms).
 - Tags: `TagStore` (persisted `tags.json`), tag badges, tag filter, context-menu tag toggles, detail-pane tag editor; 4 tests.
 - Positioning README updated.
 
@@ -42,14 +42,14 @@
 
 - `swift test`: **1028 tests / 95 suites passed** (`/tmp/ca-test-final2.log`), plus **two concurrent full runs both green** (`/tmp/ca-conc1.log`, `/tmp/ca-conc2.log`, exit 0:0).
 - `swiftlint lint`: **0 serious errors** (271 style warnings; `/tmp/ca-lint-t20b.log`).
-- `Scripts/make-app.sh release`: assembled `build/AppUpdater.app`; resource bundle present with en/es `Localizable.strings`.
-- `codesign -v --strict build/AppUpdater.app`: OK.
-- `plutil -lint build/AppUpdater.app/Contents/Info.plist`: OK.
-- Live launch: process observed; clean quit via AppleScript; no AppUpdater crash reports.
-- `swift run appupdater-cli benchmark` / `--benchmark`: exit 0, all five thresholds pass (inventory scan 248ms / 69 apps).
-- `swift run appupdater-cli backups`: exit 0, lists real backups with metadata.
-- `swift run appupdater-cli restore --backup <temp zip> --to <temp dir>`: exit 0, verified receipt; missing zip exits 3.
-- `AppUpdaterHelper --version`: protocol 1 built dormant; invalid JSON and valid request both refuse honestly (exit 2).
+- `Scripts/make-app.sh release`: assembled `build/Appver.app`; resource bundle present with en/es `Localizable.strings`.
+- `codesign -v --strict build/Appver.app`: OK.
+- `plutil -lint build/Appver.app/Contents/Info.plist`: OK.
+- Live launch: process observed; clean quit via AppleScript; no Appver crash reports.
+- `swift run appver-cli benchmark` / `--benchmark`: exit 0, all five thresholds pass (inventory scan 248ms / 69 apps).
+- `swift run appver-cli backups`: exit 0, lists real backups with metadata.
+- `swift run appver-cli restore --backup <temp zip> --to <temp dir>`: exit 0, verified receipt; missing zip exits 3.
+- `AppverHelper --version`: protocol 1 built dormant; invalid JSON and valid request both refuse honestly (exit 2).
 - Live `check`: T3 Code Nightly resolves `0.1.18-nightly.20261223.6701` from vendor API (cask stale at `20261221.6559`); Orca update via Electron; Tern update via GitHub; Ghostty/ego lite/ByteRover/Grammarly/Rex/magpie current.
 
 ## Honest remaining limits

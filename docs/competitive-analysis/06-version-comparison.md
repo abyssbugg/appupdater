@@ -1,9 +1,9 @@
 # 06 — Version Comparison Analysis (Phase 5)
 
-**Scope:** Version parsing and comparison semantics in AppUpdater vs observed behavior of Updatest and MacUpdater; false positives/negatives; test coverage.
+**Scope:** Version parsing and comparison semantics in Appver vs observed behavior of Updatest and MacUpdater; false positives/negatives; test coverage.
 **Evidence:** E-011, E-013, E-014, E-015, E-016, E-017, E-019, E-028, E-038
 
-## 1. AppUpdater comparator design (as implemented)
+## 1. Appver comparator design (as implemented)
 
 | Component | Behavior | File |
 |---|---|---|

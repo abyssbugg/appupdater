@@ -1,7 +1,7 @@
 GAP-CASK-INDEX evidence — lane gap/cask-index
 =============================================
 
-worktree:  /Users/datamatics/dev/appupdater/.worktrees/cask-index
+worktree:  /Users/datamatics/dev/appver/.worktrees/cask-index
 branch:    gap/cask-index (branched from main)
 date:      2026-10-27
 scope:     GAP-ANALYSIS item #1 — whole-index Homebrew cask mode (ETag-cached
@@ -13,7 +13,7 @@ GATE (verbatim — commands run with `cd` because shell cwd is not sticky)
 
 $ swift build 2>&1 | tail -3
 [Using on-disk description]
-[1 / 4] AppUpdaterApp-product
+[1 / 4] AppverApp-product
 Build complete! (0.50 sec)
 
 $ swift test 2>&1 | tail -6
@@ -115,8 +115,8 @@ HONEST NOTES
 
 FILES (sole ownership — git status shows nothing else changed)
 -------------------------------------------------------------
-Sources/AppUpdaterCore/UpdateSources/Cask/CaskIndexStore.swift      (new)
-Sources/AppUpdaterCore/UpdateSources/Cask/CaskIndexSource.swift     (new)
-Sources/AppUpdaterCore/UpdateSources/Cask/CaskDocumentClient.swift  (new)
-Tests/AppUpdaterCoreTests/CaskIndexTests.swift                      (new)
+Sources/AppverCore/UpdateSources/Cask/CaskIndexStore.swift      (new)
+Sources/AppverCore/UpdateSources/Cask/CaskIndexSource.swift     (new)
+Sources/AppverCore/UpdateSources/Cask/CaskDocumentClient.swift  (new)
+Tests/AppverCoreTests/CaskIndexTests.swift                      (new)
 docs/evidence/gap-cask-index-2026-10-27.txt                         (this file)

@@ -1,10 +1,10 @@
 GAP-CLOSURE LANE EVIDENCE — github-source (GitHub Releases /releases/latest)
 ==============================================================================
-Worktree: /Users/datamatics/dev/appupdater/.worktrees/github-source
+Worktree: /Users/datamatics/dev/appver/.worktrees/github-source
 Branch:   gap/github-source (from main)
 Date:     2026-10-27
-Scope:    Sources/AppUpdaterCore/UpdateSources/GitHub/GithubSource.swift (new),
-          Tests/AppUpdaterCoreTests/GithubSourceTests.swift (new),
+Scope:    Sources/AppverCore/UpdateSources/GitHub/GithubSource.swift (new),
+          Tests/AppverCoreTests/GithubSourceTests.swift (new),
           docs/evidence/gap-github-source-2026-10-27.txt (this file).
 
 AGENT (verbatim session outputs — commands run in the worktree)
@@ -52,7 +52,7 @@ DESIGN DELIVERED (per brief, with sources)
      [] = active "no candidates" (suppresses harvest); nil = fall back to
      harvest; >2 refs capped to first 2 UNIQUE, order preserved.
   3. GET https://api.github.com/repos/<owner>/<repo>/releases/latest with
-     Accept: application/vnd.github.v3+json, User-Agent: AppUpdater/0.1
+     Accept: application/vnd.github.v3+json, User-Agent: Appver/0.1
      (macOS), If-None-Match from the persisted cache. 304 → cached verbatim
      body; 200 → persist(etag+body) THEN parse; 404 → next candidate / nil;
      403 + X-RateLimit-Remaining=="0" → THROW verbatim "GitHub API rate

@@ -1,6 +1,6 @@
-# CodeRabbit review configuration — AppUpdater
+# CodeRabbit review configuration — Appver
 # The GitHub App installation itself is an owner web step (one click at
-# coderabbit.ai → install on abyssbugg/appupdater); this file tunes behavior
+# coderabbit.ai → install on abyssbugg/Appver); this file tunes behavior
 # once installed. Local/CLI reviews use the same policy via the CodeRabbit CLI.
 language: en-US
 early_access: false

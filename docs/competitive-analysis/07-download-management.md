@@ -4,7 +4,7 @@
 **Evidence:** E-003, E-004, E-007, E-008, E-011, E-019, E-020, E-035, E-038
 **Constraint:** No downloads were initiated during this analysis. All runtime download behavior is UNTESTED; findings are from source review and bundled documentation.
 
-## 1. AppUpdater download pipeline (source review)
+## 1. Appver download pipeline (source review)
 
 | Stage | Implementation | Notes |
 |---|---|---|
@@ -38,7 +38,7 @@
 
 ## 3. Security comparison
 
-| Control | AppUpdater | Updatest | MacUpdater |
+| Control | Appver | Updatest | MacUpdater |
 |---|---|---|---|
 | HTTPS-only incl. redirects | Yes (per-task delegate + final URL check) | Not documented; `NSAllowsArbitraryLoads` true (ATS disabled) | Not documented |
 | SHA-256 verification | Yes, required for install; missing → refuse | Delegated to Homebrew/vendor (INFERRED) | Unknown |
@@ -47,7 +47,7 @@
 | Privileged path | Phase 2 not implemented; root ops only via SMAppService-style daemon per locked decision 6 | Homebrew/sudo (INFERRED) | SMAppService helper + LaunchDaemon |
 | ATS | Default (HTTPS enforced) | `NSAllowsArbitraryLoads` true | Not inspected |
 
-**Key risk:** AppUpdater's security floor (locked decision 6) requires SHA-256 or EdDSA-signed artifact verification before replace. SHA-256 is enforced, but EdDSA is not, and there is no code-signature check binding the downloaded app to the installed app's team ID. A compromised cask/GitHub/Electron source serving a SHA-256-matching but different-signed app would pass. This is a P0/P1 security gap relative to the stated floor.
+**Key risk:** Appver's security floor (locked decision 6) requires SHA-256 or EdDSA-signed artifact verification before replace. SHA-256 is enforced, but EdDSA is not, and there is no code-signature check binding the downloaded app to the installed app's team ID. A compromised cask/GitHub/Electron source serving a SHA-256-matching but different-signed app would pass. This is a P0/P1 security gap relative to the stated floor.
 
 ## 4. Findings
 
@@ -63,7 +63,7 @@
 
 ## 5. Confidence and unknowns
 
-- VERIFIED: AppUpdater source behavior (E-019), bundle metadata for competitors (E-003, E-004), storage contents (E-005, E-024).
+- VERIFIED: Appver source behavior (E-019), bundle metadata for competitors (E-003, E-004), storage contents (E-005, E-024).
 - INFERRED: Updatest delegates cask/formula downloads to Homebrew; MacUpdater helper installs on demand.
 - UNTESTED: all actual download, resume, integrity-failure, and proxy behaviors.
 - UNKNOWN: Updatest/MacUpdater artifact verification details; MacUpdater download transport.

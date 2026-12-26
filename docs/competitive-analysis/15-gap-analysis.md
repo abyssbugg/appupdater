@@ -1,6 +1,6 @@
 # 15 — Gap Analysis (Phase 13)
 
-**Scope:** Prioritized gaps between AppUpdater's current state and (a) competitor parity, (b) its own locked decisions/security floor, (c) user expectations for a trustworthy updater.
+**Scope:** Prioritized gaps between Appver's current state and (a) competitor parity, (b) its own locked decisions/security floor, (c) user expectations for a trustworthy updater.
 **Evidence:** E-003–E-024, E-026–E-028, E-035, E-038–E-040
 
 ## 1. Gap taxonomy

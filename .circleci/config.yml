@@ -1,6 +1,6 @@
 version: 2.1
 
-# AppUpdater CI (moved here after GitHub-hosted runners proved account-blocked —
+# Appver CI (moved here after GitHub-hosted runners proved account-blocked —
 # see docs/RELEASE-PLUMBING.md §4 for that diagnosis).
 #
 # Honesty contract (CLAUDE.md §7, same as the repo's standing gate):
@@ -75,7 +75,7 @@ jobs:
 
       - run:
           name: Benchmark thresholds (--benchmark)
-          command: swift run appupdater-cli --benchmark
+          command: swift run appver-cli --benchmark
 
       - run:
           name: swiftlint (correctness rules are errors)

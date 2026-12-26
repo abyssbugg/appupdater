@@ -1,6 +1,6 @@
 # Competitive Analysis — Progress
 
-**Task:** Comprehensive macOS application updater competitive analysis and AppUpdater gap analysis.
+**Task:** Comprehensive macOS application updater competitive analysis and Appver gap analysis.
 **Started:** 2026-12-22 (America/Chicago)
 **Mode:** Read-only research on competitors and own source; no source-code changes made.
 **Output directory:** `docs/competitive-analysis/`
@@ -77,7 +77,7 @@
 - Network access to GitHub Pages / `formulae.brew.sh` was hanging (TCP SYN_SENT) during the session; this affected CLI check timing and some live lookups. Documented in `23-unknowns-and-limitations.md`.
 - No downloads, installs, updates, uninstalls, or settings changes were performed on either competitor or on the user's apps.
 - No competitor source code was copied or decompiled in this pass; findings use bundle metadata, bundled documentation, local storage, published docs, and observable behavior. Prior repo research docs are cited where used.
-- No AppUpdater source/test/script files were modified; only `docs/competitive-analysis/` files were added (E-050).
+- No Appver source/test/script files were modified; only `docs/competitive-analysis/` files were added (E-050).
 
 ## Evidence discipline
 

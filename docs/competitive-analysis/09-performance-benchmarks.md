@@ -1,6 +1,6 @@
 # 09 — Performance Benchmarks (Phase 8)
 
-**Scope:** Measured performance of AppUpdater in this environment; available competitor timing evidence; what could not be measured.
+**Scope:** Measured performance of Appver in this environment; available competitor timing evidence; what could not be measured.
 **Evidence:** E-001, E-006, E-012, E-020, E-022, E-028
 **Constraint:** No live UI launch of Updatest/MacUpdater was possible (Accessibility permission denied, E-021). Competitor launch time, memory, CPU, and network check duration are UNMEASURED. No installs/downloads were run.
 
@@ -10,16 +10,16 @@
 - Swift 6.4.4, Xcode 27.3 (27C47), Homebrew 7.0.22, swiftlint installed.
 - Repo HEAD `2bb02f9`, clean worktree; 28,753 lines Sources, 22,772 lines Tests, 60 test files; Sparkle 2.10.1 only dependency; `build/` absent (E-011, E-033).
 
-## 2. AppUpdater measurements
+## 2. Appver measurements
 
 | Benchmark | Result | Conditions | Evidence |
 |---|---|---|---|
 | `swift test` | **920 tests in 80 suites passed, 61.3 s** | Debug build, this machine, single run | E-028 |
-| `swift run appupdater-cli scan` | 65 apps inventoried | Default /Applications + custom locations (none configured) | E-012 |
-| `swift run appupdater-cli check` (65 apps) | **69.17 s** | Network stalled on GitHub Pages/formulae.brew.sh (TCP SYN_SENT) | E-020 |
+| `swift run appver-cli scan` | 65 apps inventoried | Default /Applications + custom locations (none configured) | E-012 |
+| `swift run appver-cli check` (65 apps) | **69.17 s** | Network stalled on GitHub Pages/formulae.brew.sh (TCP SYN_SENT) | E-020 |
 | `check --apps` (5 apps) | **65.3 s** | Same stall; latency dominated by cask index revalidation | E-020 |
 | `check` verdicts | 45 current, 19 unknown, 1 update (Parallels false positive) | Same run | E-012, E-039 |
-| Cask index cache | `~/Library/Application Support/AppUpdater/cask.json` present | — | E-012 |
+| Cask index cache | `~/Library/Application Support/Appver/cask.json` present | — | E-012 |
 | Network stall | `lsof` TCP SYN_SENT to 185.199.109–111.153:443 | GitHub Pages / formulae.brew.sh | E-020 |
 | Source timeouts | CaskIndexStore 15 s connect / 300 s resource; Sparkle default 60 s; no overall timeout | Source review | E-019 |
 
@@ -58,6 +58,6 @@ All are marked UNTESTED in `benchmark-results.csv`.
 
 ## 6. Confidence and unknowns
 
-- VERIFIED: all AppUpdater numbers above (tool output).
+- VERIFIED: all Appver numbers above (tool output).
 - VERIFIED: MacUpdater log scan timings.
-- UNMEASURED: competitor runtime performance; healthy-network AppUpdater check time; install timings.
+- UNMEASURED: competitor runtime performance; healthy-network Appver check time; install timings.

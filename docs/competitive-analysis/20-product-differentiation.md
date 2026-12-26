@@ -1,13 +1,13 @@
 # 20 — Product Differentiation (Phase 13)
 
-**Scope:** Where AppUpdater can win against Updatest and the discontinued MacUpdater; positioning, differentiators, and risks.
+**Scope:** Where Appver can win against Updatest and the discontinued MacUpdater; positioning, differentiators, and risks.
 **Evidence:** E-003–E-013, E-018–E-024, E-026–E-028, E-035, E-040
 
 ## 1. Market context
 
 - **MacUpdater 3.5.0** is discontinued (2026-01-01), final free edition, DB server until 2026-12-31, no maintenance (E-035). Its users need a maintained alternative with comparable coverage (non-app software, filters/tags/ignores, release notes, migration assistant, privileged helper).
 - **Updatest 3.1.3** is active, notarized, native SwiftUI, strong action dashboard (count badge, per-row source + Update, Update All, freshness footer, Packages tab, layout modes), broad source coverage (MAS, Homebrew, Sparkle, Electron variants, GitHub bundle links, vendor API), but minimal security transparency and no manual pins/rule packs/security panel.
-- **AppUpdater** is active, serverless, security-first, with deep domain features (security panel, manual pins, signed rule packs, storefront/Setapp/iOS-on-Mac, Sparkle channel/derivation, dry-run planner, backups/retention, receipts/ledger, CLI parity, proxy subsystem, schedule depth, notifications, vendor watch, MAS adoption, brew pins, helper protocol/gate). Its current weaknesses are correctness bugs (MAS, Sparkle current, cask matching, version schemes), incomplete security floor (EdDSA, code-signature), unwired auto-apply, UI honesty issues, and parity gaps.
+- **Appver** is active, serverless, security-first, with deep domain features (security panel, manual pins, signed rule packs, storefront/Setapp/iOS-on-Mac, Sparkle channel/derivation, dry-run planner, backups/retention, receipts/ledger, CLI parity, proxy subsystem, schedule depth, notifications, vendor watch, MAS adoption, brew pins, helper protocol/gate). Its current weaknesses are correctness bugs (MAS, Sparkle current, cask matching, version schemes), incomplete security floor (EdDSA, code-signature), unwired auto-apply, UI honesty issues, and parity gaps.
 
 ## 2. Differentiation pillars
 
@@ -32,7 +32,7 @@
 
 ### Pillar 4 — Serverless and maintained
 - No owner-operated server; public sources first; self-update via Sparkle.
-- MacUpdater is discontinued; AppUpdater can be the maintained serverless successor.
+- MacUpdater is discontinued; Appver can be the maintained serverless successor.
 - **Message:** "No server, no subscription lock-in, actively maintained."
 
 ### Pillar 5 — Power-user depth
@@ -42,7 +42,7 @@
 
 ## 3. Feature-by-feature differentiation
 
-| Capability | AppUpdater | Updatest | MacUpdater | Differentiation |
+| Capability | Appver | Updatest | MacUpdater | Differentiation |
 |---|---|---|---|---|
 | Security panel | Yes | No | No | **Unique** |
 | Manual pins | Yes | No | No | **Unique** |
@@ -67,7 +67,7 @@
 
 ## 4. Positioning statement
 
-**AppUpdater is the trustworthy, serverless macOS updater for people who want to know exactly what will be installed and why.** It combines Updatest's broad public-source coverage with MacUpdater's execution depth, then adds a security panel, verified installs, manual pins, signed rule packs, and consent-first automation — with no owner-operated server and no subscription dependency.
+**Appver is the trustworthy, serverless macOS updater for people who want to know exactly what will be installed and why.** It combines Updatest's broad public-source coverage with MacUpdater's execution depth, then adds a security panel, verified installs, manual pins, signed rule packs, and consent-first automation — with no owner-operated server and no subscription dependency.
 
 ## 5. Go-to-market hooks (once P0/P1 fixed)
 

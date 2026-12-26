@@ -3,7 +3,7 @@
 **Date:** 2026-12-22
 **Machine:** MacBook Pro (MacBookPro17,1), Apple M1, 8 cores (4P+4E), 16 GB RAM
 **OS:** macOS 27.4 (build 26D5036g), Darwin 27.4.0, arm64
-**Workspace:** `/Users/datamatics/.capy/worktrees/jam_01MAFSBTZXT70NAT411DCW2KS1/appupdater` (worktree of `abyssbugg/appupdater`, HEAD `2bb02f9`)
+**Workspace:** `/Users/datamatics/.capy/worktrees/jam_01MAFSBTZXT70NAT411DCW2KS1/appver` (worktree of `abyssbugg/Appver`, HEAD `2bb02f9`)
 
 ## 1. Development tools
 
@@ -44,12 +44,12 @@ From the session tool registry (relevant to this analysis):
 
 | Field | Value | Evidence |
 |---|---|---|
-| Repo | `abyssbugg/appupdater` (public) | E-011 |
+| Repo | `abyssbugg/Appver` (public) | E-011 |
 | Worktree HEAD | `2bb02f9` "feat(icons): app icon + matching menu-bar glyph from one symbol" | E-029 |
 | Languages | Swift (SwiftPM; tools-version 6.3; platform macOS 15) | E-011 |
-| Source size | 28,753 lines across `Sources/` (AppUpdaterCore, AppUpdaterApp, appupdater-cli) | E-011 |
-| Test size | 22,772 lines across 60 test files in `Tests/AppUpdaterCoreTests` | E-011 |
-| Dependencies | Sparkle 2.10.1 (exact pin) — self-update only; AppUpdaterCore is dependency-free | E-011 |
+| Source size | 28,753 lines across `Sources/` (AppverCore, AppverApp, appver-cli) | E-011 |
+| Test size | 22,772 lines across 60 test files in `Tests/AppverCoreTests` | E-011 |
+| Dependencies | Sparkle 2.10.1 (exact pin) — self-update only; AppverCore is dependency-free | E-011 |
 | Build system | SwiftPM; `Scripts/make-app.sh` assembles the .app; `Scripts/make-release.sh` release pipeline | E-011 |
 | Test result (this session) | **920 tests in 80 suites passed** (61.3 s) | E-028 |
 | Built app in worktree | `build/` absent (not built in this worktree) | E-033 |
@@ -64,7 +64,7 @@ From the session tool registry (relevant to this analysis):
 ## 6. Limitations before continuing
 
 1. **Live UI observation blocked** — Accessibility permission missing for Capy; computer-use returned `permission_denied`. UI analysis uses prior captures (2026-10-29, 2026-11-05), bundled localizable strings/nibs, published docs, and source review. (E-021)
-2. **Network reachability** — `formulae.brew.sh` (GitHub Pages IPs 185.199.108–111.153) and some GitHub endpoints were in TCP SYN_SENT during the session, causing CLI check stalls (~60 s) and some live lookups to fail/time out. This is an environment condition, not proof of a competitor defect; it did expose AppUpdater's lack of short per-request timeouts and cache-first behavior. (E-020)
+2. **Network reachability** — `formulae.brew.sh` (GitHub Pages IPs 185.199.108–111.153) and some GitHub endpoints were in TCP SYN_SENT during the session, causing CLI check stalls (~60 s) and some live lookups to fail/time out. This is an environment condition, not proof of a competitor defect; it did expose Appver's lack of short per-request timeouts and cache-first behavior. (E-020)
 3. **No destructive testing** — no downloads, installs, updates, uninstalls, or settings changes were performed on competitors or user apps. Download/install behavior is documented/observed from UI/docs/code and marked UNTESTED where not exercised.
 4. **No competitor decompilation in this pass** — bundle metadata, bundled docs, local storage, published docs, and observable behavior only. Prior repo research (`docs/MACUPDATER-BREAKDOWN.md`, `docs/archive/AGENT_LOG.md`) is cited as prior evidence where relevant, not re-verified by decompilation.
 5. **Privacy** — personal identifiers (serial number, hardware UUID, license/email data) are excluded from this report. Competitor local storage was inspected for app-related keys only.

@@ -1,12 +1,12 @@
 # 14 — Three-Way Feature Comparison Matrix (Phase 12)
 
-**Scope:** Feature-by-feature comparison of AppUpdater (HEAD `2bb02f9`), Updatest 3.1.3, and MacUpdater 3.5.0.
+**Scope:** Feature-by-feature comparison of Appver (HEAD `2bb02f9`), Updatest 3.1.3, and MacUpdater 3.5.0.
 **Evidence:** E-003–E-013, E-018–E-024, E-026, E-027, E-035, E-040
 **Legend:** Yes = implemented/observed; Partial = implemented with gaps or core-only; No = not implemented/observed; Unknown = not observable; Inferred = inferred from inventory/storage.
 
 Machine-readable copy: [feature-matrix.csv](feature-matrix.csv).
 
-| Feature | Category | AppUpdater | Updatest | MacUpdater | Gap/Priority | Evidence |
+| Feature | Category | Appver | Updatest | MacUpdater | Gap/Priority | Evidence |
 |---|---|---|---|---|---|---|
 | App discovery | Scan /Applications | Yes | Yes | Yes | Parity | E-012,E-022,E-023 |
 | App discovery | Scan ~/Applications | No (not default) | Yes | Yes | P1 gap | E-013,E-022,E-023 |
@@ -94,21 +94,21 @@ Machine-readable copy: [feature-matrix.csv](feature-matrix.csv).
 
 | Product | Yes | Partial | No | Unknown/Inferred |
 |---|---|---|---|---|
-| AppUpdater | 32 | 17 | 27 | 0 |
+| Appver | 32 | 17 | 27 | 0 |
 | Updatest | 26 | 4 | 12 | 26 |
 | MacUpdater | 33 | 0 | 9 | 27 |
 
 ## Reading the matrix
 
-- **AppUpdater strengths:** security panel, manual pins, signed rule packs, storefront/Setapp/iOS-on-Mac awareness, Sparkle channel selection and feed derivation, dry-run planner, backups/retention, receipts/ledger, CLI parity, serverless design, FSEvents inventory refresh, proxy subsystem, schedule depth (core), welcome tour, multiple settings sheets.
+- **Appver strengths:** security panel, manual pins, signed rule packs, storefront/Setapp/iOS-on-Mac awareness, Sparkle channel selection and feed derivation, dry-run planner, backups/retention, receipts/ledger, CLI parity, serverless design, FSEvents inventory refresh, proxy subsystem, schedule depth (core), welcome tour, multiple settings sheets.
 - **Updatest strengths:** MAS source, Sparkle current attribution, Electron feed variants, GitHub bundle-link discovery, Packages tab, menu-bar badge/submenu, per-row source links, source-freshness footer, layout modes, Homebrew formula API, vendor API source, notarized distribution.
 - **MacUpdater strengths:** DB coverage (Tier-1/Tier-2), non-app software, 7-axis filters, temporary ignores with expiry, tags, release-date columns, release-notes webviews, migration assistant, paid-upgrade policy, privileged helper, CrashHelper, 9-language website.
-- **Shared gaps:** no rollback UI (AppUpdater/Updatest), no per-app channel override, no localization in app bundles, no crash reporting in AppUpdater/Updatest.
-- **MacUpdater risk:** discontinued 2026-01-01; DB server until 2026-12-31; no maintenance — a market opening for AppUpdater.
+- **Shared gaps:** no rollback UI (Appver/Updatest), no per-app channel override, no localization in app bundles, no crash reporting in Appver/Updatest.
+- **MacUpdater risk:** discontinued 2026-01-01; DB server until 2026-12-31; no maintenance — a market opening for Appver.
 
 ## Confidence
 
-- VERIFIED: AppUpdater features from source/tests; Updatest/MacUpdater features from bundles, storage, docs, prior UI captures.
+- VERIFIED: Appver features from source/tests; Updatest/MacUpdater features from bundles, storage, docs, prior UI captures.
 - INFERRED: Updatest precedence, MacUpdater DB flow, some competitor install mechanics.
 - UNKNOWN: live UI state of competitors; exact MacUpdater restore flow; Updatest signature verification.
 
