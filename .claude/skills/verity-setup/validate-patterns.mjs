@@ -180,8 +180,8 @@ if (mode !== 'validate') {
       // form alone did not clear it, so the finding comes from the Semgrep side;
       // `nosemgrep` is rule-agnostic, which is deliberate here — pinning a rule id
       // guessed from a message string is how the first attempt failed.
-      // eslint-disable-next-line security/detect-non-literal-regexp -- operator-supplied filter, local CLI, self-inflicted at worst
       // nosemgrep
+      // eslint-disable-next-line security/detect-non-literal-regexp -- operator-supplied filter, local CLI, self-inflicted at worst
       filter = new RegExp(argv[2]) // nosemgrep
     } catch (err) {
       console.error(`Invalid regex: ${argv[2]}`)
