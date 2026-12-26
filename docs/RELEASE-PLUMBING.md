@@ -51,10 +51,12 @@ one-time per tool per ACL; granted 2026-10-26 on this machine. Headless/CI
 hosts must either pre-provision that ACL or switch the pipeline to
 `--ed-key-file` with a protected key file OUTSIDE the repo.
 
-Boundaries: `SUFeedURL` defaults to `https://releases.appver.invalid/…`
-(`.invalid` never resolves → checks fail honestly); automatic checks are
-hard-off; the app installs an update ONLY when the appcast item carries a
-signature verifying against the embedded public key.
+Boundaries: `SUFeedURL` defaults to the live feed
+`https://raw.githubusercontent.com/abyssbugg/appver/main/appcast.xml`; set
+`APPVER_FEED_URL=https://releases.appver.invalid/…` for honest-unreachable
+local tests (`.invalid` never resolves → checks fail honestly). Automatic
+checks are hard-off; the app installs an update ONLY when the appcast item
+carries a signature verifying against the embedded public key.
 
 ## 2. Release checklist (per release, incl. self-updates)
 

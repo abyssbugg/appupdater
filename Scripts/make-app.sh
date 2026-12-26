@@ -5,7 +5,7 @@
 # Phase 5 (self-update): embeds Sparkle.framework and configures the Sparkle
 # Info.plist keys. Env knobs (all optional):
 #   APPVER_FEED_URL       — SUFeedURL for self-update checks.
-#                               Default: https://raw.githubusercontent.com/abyssbugg/Appver/main/appcast.xml
+#                               Default: https://raw.githubusercontent.com/abyssbugg/appver/main/appcast.xml
 #                               (the live feed — set .invalid for honest-unreachable local tests)
 #   APPVER_PUBLIC_ED_KEY  — SUPublicEDKey (Sparkle EdDSA public key). Default: the
 #                               committed release key (public half; private half is keychain-only).
@@ -96,7 +96,7 @@ PB=/usr/libexec/PlistBuddy
 $PB -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 $PB -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
 $PB -c "Add :SUEnableAutomaticChecks bool false" "$APP/Contents/Info.plist"
-FEED_URL="${APPVER_FEED_URL:-https://releases.appver.invalid/appver-appcast.xml}"
+FEED_URL="${APPVER_FEED_URL:-https://raw.githubusercontent.com/abyssbugg/appver/main/appcast.xml}"
 $PB -c "Add :SUFeedURL string $FEED_URL" "$APP/Contents/Info.plist"
 # PUBLIC EdDSA key (safe to commit — the private half lives ONLY in the owner's
 # login keychain, created by Sparkle's generate_keys; never in the repo).
