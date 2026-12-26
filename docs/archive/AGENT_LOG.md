@@ -5,6 +5,14 @@ Honesty standard (CLAUDE.md §7) applies to this log: confirmed / suspected / un
 
 ---
 
+## 2026-12-26 — v0.3.0 release + installed Appver.app
+
+**Release:** v0.3.0 (build 3) is the first fully renamed archive. Asset `Appver-0.3.0.zip` (5,603,440 bytes) is EdDSA-signed and verified. The appcast item is commit `a07f141` on main; the live feed serves v0.3.0. `Scripts/make-release.sh` gate: build OK, **1117 tests / 106 suites**, swiftlint 0 errors, bundle assembled, codesign OK, plutil OK. The script's final push ran from a detached worktree and was rejected; the appcast commit was pushed manually to main. Main CircleCI `build-test` is green.
+
+**Live feed default:** PR #11 changed `Scripts/make-app.sh` default `SUFeedURL` to `https://raw.githubusercontent.com/abyssbugg/appver/main/appcast.xml`. `.invalid` remains an override for unreachable tests. PR #11 checks all pass.
+
+**Installed:** `/Applications/Appver.app` v0.3.0 build 3 (`io.appver.Appver`, resource bundle `appver.AppverApp.resources`, live feed). The old installed bundle and old app data/preferences/caches were moved to `~/.Trash/Appver-old-install-20261225-203120`. User data was migrated to `~/Library/Application Support/Appver`. The app launched and is running; no old-name paths remain in `~/Library` or `/Applications`.
+
 ## 2026-12-26 — Full project rename to Appver
 
 **Owner directive:** rename the project to **Appver** everywhere (overrides locked decision 1). GitHub repo renamed to `abyssbugg/appver`; origin updated; old repo URL redirects. Source tree, Swift targets/modules (`AppverCore`, `AppverApp`, `AppverHelper`, `appver-cli`, `AppverCoreTests`), bundle (`build/Appver.app`, `CFBundleIdentifier io.appver.Appver`), env vars (`APPVER_*`), app-support path (`~/Library/Application Support/Appver`), scripts, CI, docs, tests, and appcast references all renamed. Release assets renamed to `Appver-<version>.zip` (same bytes/signature; historical archives still contain the pre-rename app bundle); release titles/notes updated. Zero case-insensitive occurrences of the previous name remain in the repo.
