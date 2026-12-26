@@ -85,9 +85,10 @@ below document WHAT it does.
 8. ⚠ **BOTH version strings must advance or Sparkle offers nothing**:
    Sparkle compares the RUNNING app's `CFBundleVersion` against the appcast
    item's `sparkle:version`. `CFBundleShortVersionString` alone is not
-   compared. `Scripts/make-app.sh` currently hardcodes 0.1.0 / build 1 — a
-   next release MUST bump BOTH (e.g. 0.2.0 / build 2) or the feed is honest
-   but no update is offered.
+   compared. `Scripts/make-app.sh` defaults to the newest appcast item's
+   `sparkle:shortVersionString` / `sparkle:version` (fallback 0.1.0 / 1);
+   `Scripts/make-release.sh` passes both explicitly. A release MUST advance
+   BOTH or the feed is honest but no update is offered.
 
 ### 2b. Release record — v0.1.0 (first public release) — 2026-10-27, receipts
 
