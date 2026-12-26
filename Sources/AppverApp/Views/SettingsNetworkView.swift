@@ -13,9 +13,9 @@ struct SettingsNetworkView: View {
                 onClose: onClose)
             Form {
                 Section("Community version feed") {
-                    Text("Updatest Network is a proprietary paid service. Appver uses an optional serverless "
-                         + "community feed instead: point it at any public HTTPS JSON feed you trust, or leave it "
-                         + "empty. No proprietary data is copied and no owner server is required.")
+                    Text("Appver uses an optional serverless community feed: point it at any public HTTPS "
+                         + "JSON feed you trust, or leave it empty. No proprietary data is copied and no "
+                         + "owner server is required.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     TextField("Community feed URL (HTTPS)", text: appState.prefBinding(\.communityFeedURL))

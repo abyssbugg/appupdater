@@ -113,8 +113,8 @@ struct StorefrontResolutionTests {
         let info = await Storefront.currentStorefront(probe: StorefrontProbe { nil })
         #expect(info.status == .unknown)
         #expect(info.countryCode == nil)
-        #expect(info.note.contains("neither teardown documents a live-storefront probe"))
-        #expect(info.note.contains("Updatest pins country=US"))
+        #expect(info.note.contains("no live-storefront probe is documented"))
+        #expect(info.note.contains("documented US pin"))
     }
 
     @Test("blank probe string → unknown, never guessed")

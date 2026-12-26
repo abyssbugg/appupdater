@@ -114,9 +114,9 @@ struct WelcomeTourView: View {
             section(
                 icon: "dot.radiowaves.left.and.right", tint: .blue,
                 title: "Optional community feed",
-                body: "Updatest Network is a proprietary paid service. Appver uses an optional serverless "
-                    + "community feed instead: point it at any public HTTPS JSON feed you trust, or leave it "
-                    + "empty. No proprietary data is copied and no owner server is required.")
+                body: "Appver uses an optional serverless community feed: point it at any public HTTPS "
+                    + "JSON feed you trust, or leave it empty. No proprietary data is copied and no owner "
+                    + "server is required.")
             section(
                 icon: "lock.shield", tint: .green,
                 title: "Anonymous sharing",

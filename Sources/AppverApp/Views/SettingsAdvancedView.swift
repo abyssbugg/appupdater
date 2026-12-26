@@ -59,7 +59,7 @@ struct SettingsAdvancedView: View {
                 }
 
                 Section("GitHub token") {
-                    Text("Optional. Updatest reads releases from GitHub's pages first and asks GitHub's API only when it can't. A token raises the API limit from 60 to 5,000 requests per hour. It is stored in your Keychain.")
+                    Text("Optional. Appver reads releases from GitHub's pages first and asks GitHub's API only when it can't. A token raises the API limit from 60 to 5,000 requests per hour. It is stored in your Keychain.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     HStack {

@@ -242,7 +242,7 @@ struct IOSReceiptJSONTests {
 @Suite("IOSAppOnMac: Contents/_MASReceipt/receipt (macOS MAS app)")
 struct IOSMASReceiptTests {
 
-    @Test("MAS receipt only → macAppStoreApp with documented team + update-path notes")
+    @Test("MAS receipt only → macAppStoreApp with update-path note")
     func masReceiptOnly() async throws {
         let base = try makeFixtureBase()
         let bundle = try makeBundle(in: base)
@@ -253,7 +253,7 @@ struct IOSMASReceiptTests {
         let info = await IOSAppOnMac.classify(bundlePath: bundle.path, probes: silentProbes)
         #expect(info.verdict == .macAppStoreApp)
         #expect(info.trackId == nil)
-        #expect(info.note.contains("76TX64X7HC"))
+        #expect(info.note.contains("receipt blob is not parsed here"))
         #expect(info.note.contains("open the App Store"))
         #expect(info.evidence.contains { $0.contains("Contents/_MASReceipt/receipt") })
     }

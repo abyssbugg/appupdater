@@ -249,7 +249,7 @@ public enum IOSAppOnMac {
 
     /// Documented MAS update-path default (§3.4), surfaced for MAS receipts.
     public static let documentedMASUpdateCopy =
-        "documented MAS update path (Updatest §3.4): open the App Store"
+        "documented MAS update path: open the App Store"
 
     /// Local accumulator threading the documented findings (the three
     /// documented fields, evidence, unreadable markers, parsed-marker count)
@@ -333,8 +333,7 @@ public enum IOSAppOnMac {
         if reader.exists(atPath: macReceipt) {
             evidence.append("Contents/_MASReceipt/receipt present (documented MAS receipt)")
             notes.append("Mac App Store receipt present — macOS MAS app, not an iOS-on-Mac wrapper")
-            notes.append("MacUpdater additionally validates the receipt's team (76TX64X7HC) — "
-                + "the receipt blob is not parsed here")
+            notes.append("The receipt blob is not parsed here")
             notes.append(documentedMASUpdateCopy)
             return IOSAppOnMacInfo(
                 verdict: .macAppStoreApp,

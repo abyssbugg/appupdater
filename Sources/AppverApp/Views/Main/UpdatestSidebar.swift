@@ -151,7 +151,7 @@ struct UpdatestFooter: View {
                     .foregroundStyle(UpdatestTheme.secondaryText)
                 }
                 .buttonStyle(.plain)
-                .help("Updatest Network is proprietary; Appver uses an optional serverless community feed. Click to configure it in Settings → Network.")
+                .help("Appver uses an optional serverless community feed. Click to configure it in Settings → Network.")
 
                 Spacer(minLength: 0)
 
