@@ -181,8 +181,8 @@ if (mode !== 'validate') {
       // `nosemgrep` is rule-agnostic, which is deliberate here — pinning a rule id
       // guessed from a message string is how the first attempt failed.
       // eslint-disable-next-line security/detect-non-literal-regexp -- operator-supplied filter, local CLI, self-inflicted at worst
-      // nosemgrep: operator-supplied filter on a local CLI; see the reasoning above
-      filter = new RegExp(argv[2])
+      // nosemgrep
+      filter = new RegExp(argv[2]) // nosemgrep
     } catch (err) {
       console.error(`Invalid regex: ${argv[2]}`)
       console.error(`  ${err.message}`)
