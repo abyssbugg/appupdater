@@ -5,7 +5,7 @@ each app's own Sparkle appcast, Mac App Store lookup, GitHub releases, vendor re
 APIs, Electron metadata), verify downloads, install with backups and rollback, and
 update itself via Sparkle 2 (EdDSA-signed).
 
-**Status:** built and in owner live-testing. Latest release: **v0.3.0** (2026-12-26,
+**Status:** built and in owner live-testing. Latest release: **v0.3.1** (2026-12-26,
 ad-hoc signed, NOT notarized — Gatekeeper warns on first launch). Swift 6.4 / SwiftPM,
 macOS 15.0+. Ground truth for decisions, gate and open items: [`AGENTS.md`](AGENTS.md);
 how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
