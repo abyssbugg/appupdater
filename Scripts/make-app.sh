@@ -9,8 +9,10 @@
 #                               (the live feed — set .invalid for honest-unreachable local tests)
 #   APPUPDATER_PUBLIC_ED_KEY  — SUPublicEDKey (Sparkle EdDSA public key). Default: the
 #                               committed release key (public half; private half is keychain-only).
-#   APPUPDATER_VERSION        — CFBundleShortVersionString.  Default: 0.1.0
-#   APPUPDATER_BUILD          — CFBundleVersion.             Default: 1
+#   APPUPDATER_VERSION        — CFBundleShortVersionString.  Default: newest appcast
+#                               item's sparkle:shortVersionString (fallback 0.1.0)
+#   APPUPDATER_BUILD          — CFBundleVersion.             Default: newest appcast
+#                               item's sparkle:version (fallback 1)
 #                               ⚠ Sparkle compares CFBundleVersion against the appcast's
 #                               sparkle:version — a release MUST advance BOTH (guarded in
 #                               Scripts/make-release.sh).
@@ -19,8 +21,14 @@
 set -euo pipefail
 
 CONFIG=${1:-release}
-VERSION="${APPUPDATER_VERSION:-0.1.0}"
-BUILD="${APPUPDATER_BUILD:-1}"
+FEED_VERSION=""
+FEED_BUILD=""
+if [ -f appcast.xml ]; then
+    FEED_VERSION="$(sed -n 's/.*<sparkle:shortVersionString>\([^<]*\)<\/sparkle:shortVersionString>.*/\1/p' appcast.xml | head -1)"
+    FEED_BUILD="$(sed -n 's/.*<sparkle:version>\([0-9][0-9]*\)<\/sparkle:version>.*/\1/p' appcast.xml | head -1)"
+fi
+VERSION="${APPUPDATER_VERSION:-${FEED_VERSION:-0.1.0}}"
+BUILD="${APPUPDATER_BUILD:-${FEED_BUILD:-1}}"
 swift build -c "$CONFIG"
 
 APP=build/AppUpdater.app
