@@ -19,27 +19,9 @@
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/abyssbugg/Appver/releases/download/v0.3.0/Appver-0.3.0.zip" length="5603440" type="application/octet-stream" sparkle:edSignature="Y0ypiz9wRTJGR0qazIp1PJGrjkTdLJzDM1ojZXj1AzytVwKWt6fFAyyD67kRawesF0s1I8CGRIuKEiQ1FpVJAA=="/>
         </item>
-        <item>
-            <title>Version 0.2.0</title>
-            <pubDate>Fri, 25 Dec 2026 05:57:47 -0600</pubDate>
-            <sparkle:version>2</sparkle:version>
-            <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/abyssbugg/Appver/releases/download/v0.2.0/Appver-0.2.0.zip" length="5607496" type="application/octet-stream" sparkle:edSignature="YAtjz/D6BAVcseH/gR2he9h0WRHreX38+i0yG8g8Va/UfeJrMs+vtz8nXIz7D8qw0M4YeZmC0t9LswtQELWLDg=="/>
-        </item>
         <title>Appver</title>
         <link>https://github.com/abyssbugg/Appver</link>
         <description>Appver release feed — items install only when their EdDSA signature verifies against the public key embedded in the app.</description>
         <language>en</language>
-        <item>
-            <title>Version 0.1.0</title>
-            <pubDate>Tue, 27 Oct 2026 07:37:23 +0000</pubDate>
-            <sparkle:version>1</sparkle:version>
-            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/abyssbugg/Appver/releases/download/v0.1.0/Appver-0.1.0.zip" length="1615042" type="application/octet-stream" sparkle:edSignature="l66KKmFt0GEBOFlIibg/xBTXmFIP9y2p3dTxcWUe+8DDdSni8AYJVlXIVirc4HfoE6vCC+qjxg5FzH7oonf2Cw=="/>
-        </item>
     </channel>
 </rss>
