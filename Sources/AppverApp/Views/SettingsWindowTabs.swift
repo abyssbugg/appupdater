@@ -13,7 +13,7 @@ struct SettingsCommunityTab: View {
                 TextField("https://example.com/community.json", text: appState.prefBinding(\.communityFeedURL))
                     .settingsField()
                     .frame(width: 360)
-                SettingsCaption(text: "Optional serverless community version feed. Updatest Network is proprietary; "
+                SettingsCaption(text: "Optional serverless community version feed. "
                     + "Appver uses any public HTTPS JSON feed you trust, or leaves it empty. "
                     + "No proprietary data is copied and no owner server is required.")
             }
@@ -224,7 +224,7 @@ struct SettingsAboutTab: View {
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Appver is a hybrid macOS updater: MacUpdater-style verified installs with Updatest-style serverless discovery. To see the source and documentation, visit [github.com/abyssbugg/Appver](https://github.com/abyssbugg/Appver).")
+                Text("Appver is a macOS app updater with verified installs and serverless discovery. To see the source and documentation, visit [github.com/abyssbugg/appver](https://github.com/abyssbugg/appver).")
                     .font(.system(size: 13))
                     .foregroundStyle(UpdatestTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -235,12 +235,12 @@ struct SettingsAboutTab: View {
             SettingsDivider()
             HStack(spacing: 10) {
                 Button("What's New") {
-                    appState.openURL(URL(string: "https://github.com/abyssbugg/Appver/releases")!)
+                    appState.openURL(URL(string: "https://github.com/abyssbugg/appver/releases")!)
                 }
                 .buttonStyle(SettingsGrayButtonStyle())
                 Spacer()
                 Button("Visit Our Website") {
-                    appState.openURL(URL(string: "https://github.com/abyssbugg/Appver")!)
+                    appState.openURL(URL(string: "https://github.com/abyssbugg/appver")!)
                 }
                 .buttonStyle(SettingsGrayButtonStyle())
                 Button("Report an Issue") {

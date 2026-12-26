@@ -30,15 +30,15 @@ struct SettingsAboutView: View {
                             Text("Version " + version + " (" + build + ")").font(.callout).foregroundStyle(.secondary)
                         }
                     }
-                    Text("A hybrid macOS updater: MacUpdater-style execution (verified downloads, backups, "
-                         + "atomic swaps, receipts) with Updatest-style serverless discovery (Homebrew catalog, "
-                         + "Sparkle, App Store, GitHub, Electron, vendor APIs, and an optional community feed).")
+                    Text("A macOS app updater: verified downloads, backups, atomic swaps, and receipts, "
+                         + "with serverless discovery (Homebrew catalog, Sparkle, App Store, GitHub, "
+                         + "Electron, vendor APIs, and an optional community feed).")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 8) {
-                        Link("Project Repository", destination: URL(string: "https://github.com/abyssbugg/Appver")!)
-                        Link("README and Documentation", destination: URL(string: "https://github.com/abyssbugg/Appver/blob/main/README.md")!)
-                        Link("Report an Issue", destination: URL(string: "https://github.com/abyssbugg/Appver/issues")!)
+                        Link("Project Repository", destination: URL(string: "https://github.com/abyssbugg/appver")!)
+                        Link("README and Documentation", destination: URL(string: "https://github.com/abyssbugg/appver/blob/main/README.md")!)
+                        Link("Report an Issue", destination: URL(string: "https://github.com/abyssbugg/appver/issues")!)
                     }
                     .font(.callout)
                     Divider()

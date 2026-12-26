@@ -41,9 +41,9 @@ struct SetappMemberTests {
         #expect(info.verdict == .member)
         #expect(info.evidence.count == 1)
         #expect(info.evidence[0].contains(root.path))
-        #expect(info.evidence[0].contains("UPDATEST-FINDINGS §3.1"))
+        #expect(info.evidence[0].contains("documented Setapp discovery root"))
         #expect(info.note.contains("Setapp apps are updated through the Setapp app"))
-        #expect(info.note.contains("isIgnoredSetappApp"))
+        #expect(info.note.contains("shown but not updatable"))
     }
 
     @Test("documented default root classifies purely by path string (no FS access)")
@@ -90,7 +90,7 @@ struct SetappNotMemberTests {
         #expect(info.verdict == .notMember)
         #expect(info.evidence.isEmpty)
         #expect(info.note.contains("no plist/entitlement marker"))
-        #expect(info.note.contains("MACUPDATER-FINDINGS"))
+        #expect(info.note.contains("outside the documented Setapp root"))
     }
 
     @Test("sibling directory that merely CONTAINS the string Setapp is not the root")

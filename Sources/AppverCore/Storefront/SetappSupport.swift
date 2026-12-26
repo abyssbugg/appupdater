@@ -103,8 +103,7 @@ public enum SetappSupport {
                 verdict: .notMember,
                 evidence: [],
                 note: "path is outside the documented Setapp root \(trimmedRoot); no plist/entitlement "
-                    + "marker for Setapp membership is documented in either teardown "
-                    + "(UPDATEST-FINDINGS §3.1, MACUPDATER-FINDINGS §3.1), so no other documented "
+                    + "marker for Setapp membership is documented, so no other documented "
                     + "signal exists")
         }
 
@@ -112,11 +111,10 @@ public enum SetappSupport {
             verdict: .member,
             evidence: [
                 "bundle path \(trimmedPath) is under the documented Setapp discovery root "
-                    + "\(trimmedRoot) (UPDATEST-FINDINGS §3.1: scan root /Applications/Setapp/)",
+                    + "\(trimmedRoot) (scan root /Applications/Setapp/)",
             ],
-            note: "documented handling (Updatest): Setapp apps are shown but not updatable — "
-                + "\"Setapp apps are updated through the Setapp app\"; MacUpdater parallel: "
-                + "isIgnoredSetappApp skip-class")
+            note: "Setapp apps are shown but not updatable — "
+                + "\"Setapp apps are updated through the Setapp app\"")
     }
 
     // MARK: - Path helpers

@@ -1,5 +1,5 @@
 // swift-tools-version: 6.3
-// Appver — hybrid macOS updater (MacUpdater engine + Updatest source strategy)
+// Appver — macOS app updater (verified install engine + serverless source strategy)
 import PackageDescription
 
 let package = Package(

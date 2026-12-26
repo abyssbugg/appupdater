@@ -1,10 +1,9 @@
 # Appver
 
-A **hybrid** macOS app updater: MacUpdater's execution engine (scan, one-click verified
-install, backups, quit/relaunch, scheduler) combined with Updatest's serverless source
-strategy (public Homebrew cask index, each app's own Sparkle appcast, Mac App Store lookup,
-GitHub releases, vendor release APIs, Electron metadata). It also updates itself via
-Sparkle 2 (EdDSA-signed).
+A macOS app updater: scan installed apps, check public sources (Homebrew cask index,
+each app's own Sparkle appcast, Mac App Store lookup, GitHub releases, vendor release
+APIs, Electron metadata), verify downloads, install with backups and rollback, and
+update itself via Sparkle 2 (EdDSA-signed).
 
 **Status:** built and in owner live-testing. Latest release: **v0.3.0** (2026-12-26,
 ad-hoc signed, NOT notarized — Gatekeeper warns on first launch). Swift 6.4 / SwiftPM,
@@ -13,10 +12,10 @@ how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
 
 ## Positioning
 
-Appver is for people who want **MacUpdater-style execution** (verified download,
-pre-swap backup, graceful quit, atomic swap, rollback, scheduler) with **Updatest-style
-serverless sources** (no account, no owner-operated backend, no crowd telemetry). It is
-not a clone of either product and does not copy their proprietary data or code.
+Appver is for people who want **verified installs** (HTTPS-only downloads, SHA-256 or
+EdDSA verification, pre-swap backup, graceful quit, atomic swap, rollback, scheduler)
+with **serverless sources** (no account, no owner-operated backend, no crowd telemetry).
+It does not copy proprietary data or code from other products.
 
 | Capability | Appver |
 |---|---|
@@ -25,10 +24,10 @@ not a clone of either product and does not copy their proprietary data or code.
 | Rollback | Backups list + confirmed restore (refuses while running; overwrite requires explicit opt-in) |
 | Mac App Store | Inform-only by default; optional staged Homebrew adoption (`brew install --cask --adopt`) with paid-app warning and explicit force-override confirmation — Appver never runs brew |
 | Packages / System | Full Homebrew package management (formulae + casks: outdated, pinned, deprecated, disabled, dependencies, adopt/unadopt, sync/repair, update, reinstall, uninstall, cleanup, doctor, Brewfile export) and System tab (macOS Software Update, Homebrew self-update, Command Line Tools, Rosetta; macOS updates staged as owner-run commands) |
-| UI / UX | Updatest-style main window: left icon rail (Apps / Packages / System / Search), Apps table with App / Installed / Available / Source columns, blue Update All, selected-row highlight, Updatest-style detail pane with managed-updater and source cards, Packages and System tables with detail panes, and bottom status bar |
+| UI / UX | Main window: left icon rail (Apps / Packages / System / Search), Apps table with App / Installed / Available / Source columns, blue Update All, selected-row highlight, detail pane with managed-updater and source cards, Packages and System tables with detail panes, and bottom status bar |
 | Organization | Search, category menu (all/updates/adoptable/skipped/out-of-sync/ignored/warnings/sources/system), source filter, release notes in list, keyboard navigation, tags, per-app ignore/version/auto-check rules, per-app Sparkle channel override |
 | Detail & settings | Update pair, notices, release notes (inline or HTTPS link), permissions, notes, version-comparison explanation, source actions, debug info, managed-updater handoff, uninstall/adopt/unadopt/sync/repair; Settings panes General, Discovery, Installation, Ignored, Network, Advanced, About; Console log; multi-page welcome tour |
-| Integrations | Optional serverless community version feed + anonymous sharing (user-configured HTTPS endpoints; no proprietary Updatest Network data), optional Keychain-stored GitHub token, launch at login, appearance, Dock badge, Touch ID for sudo staged commands, App Management permission guidance |
+| Integrations | Optional serverless community version feed + anonymous sharing (user-configured HTTPS endpoints; no proprietary network data), optional Keychain-stored GitHub token, launch at login, appearance, Dock badge, Touch ID for sudo staged commands, App Management permission guidance |
 | Schedule | Interval, battery/offline deferral, active window, wake catch-up, local notifications, opt-in per-app auto-apply (user-space only; PKG never auto-applied) |
 | Privacy | No account, no telemetry, no proprietary crowd network; optional community feed/sharing is off by default and sends only bundle ID/version/build/OS/arch; diagnostics are local and contain no secrets |
 | Localization | String Catalog with English + Spanish core UI strings |
@@ -39,8 +38,8 @@ execution); PKG and vendor-installer flows stage owner-run commands; macOS syste
 updates, Touch ID for sudo, and admin-required adoption are staged as owner-run commands;
 apps without a public source stay `unknown` rather than guessed; the vendor API adapters
 cover two apps and use the public GitHub Releases API (rate-limited when unauthenticated);
-Updatest Network is a proprietary paid service and is not replicated — Appver offers
-an optional serverless community feed instead.
+no proprietary crowd network is bundled; Appver offers an optional serverless community
+feed instead.
 
 ## Layout
 
@@ -52,7 +51,7 @@ an optional serverless community feed instead.
 | `Sources/AppverHelper` | built-dormant privileged helper executable (refuses honestly; never runs `installer(8)`) |
 | `Tests/AppverCoreTests` | Swift Testing suite (XCTest discovery is broken on this toolchain) |
 | `Scripts/make-app.sh`, `Scripts/make-release.sh` | bundle assembly + signed release pipeline |
-| `docs/` | architecture (`MACUPDATER-BREAKDOWN.md`), phase history (`BUILD-PLAN.md`), release runbook, threat model, competitive analysis, evidence, full log (`archive/AGENT_LOG.md`) |
+| `docs/` | architecture, phase history (`BUILD-PLAN.md`), release runbook, threat model, evidence, full log (`archive/AGENT_LOG.md`) |
 
 ## Quick start
 

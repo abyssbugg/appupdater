@@ -88,15 +88,14 @@ public enum Storefront {
 
     /// Provenance of the exclusion list (part of the public honesty surface).
     public static let documentedListSource =
-        "MACUPDATER-FINDINGS.md §3.2 Source 2: resource countries_bad.txt = "
-            + "\"countries excluded from lookup\" (28 codes quoted verbatim; "
-            + "count matches GAP-ANALYSIS #10)"
+        "documented storefront exclusion list: resource countries_bad.txt = "
+            + "\"countries excluded from lookup\" (28 codes quoted verbatim)"
 
     /// The ONE documented reason (teardown quote). No per-country rationale is
     /// documented anywhere in either teardown, so no entry claims one.
     public static let documentedExclusionReason =
-        "listed in MacUpdater's countries_bad.txt — \"countries excluded from lookup\" "
-            + "(teardown documents the list, not per-country rationales)"
+        "listed in the documented countries_bad.txt — \"countries excluded from lookup\" "
+            + "(the list is documented, not per-country rationales)"
 
     /// The documented 28-country exclusion list, in the teardown's verbatim
     /// order. Encoded as data (not control flow) so the list itself is
@@ -191,11 +190,10 @@ public enum Storefront {
     /// The honesty note for every unknown verdict: says what is documented,
     /// what is ours, and what the documented fallback behavior is.
     private static var unknownNote: String {
-        "machine storefront country not resolvable — neither teardown documents a live-storefront "
-            + "probe (MacUpdater's countryCode source is undocumented; Updatest pins country=US, "
-            + "verbatim in its lookup URL); this probe (StoreKit Storefront.current) is OURS, "
-            + "Apple-documented, and returned nothing here — MAS lookups should stay on the "
-            + "documented us pin until the owner says otherwise"
+        "machine storefront country not resolvable — no live-storefront probe is documented; "
+            + "this probe (StoreKit Storefront.current) is OURS, Apple-documented, and returned "
+            + "nothing here — MAS lookups should stay on the documented US pin until the owner "
+            + "says otherwise"
     }
 }
 

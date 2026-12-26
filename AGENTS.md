@@ -17,7 +17,7 @@ You are working in the **Appver** project. This file is the canonical continuity
 | **Canonical remote** | `github.com/abyssbugg/Appver` (created PRIVATE 2026-10-26; **PUBLIC — owner-accepted 2026-10-30**: self-update depends on it (SUFeedURL = raw.githubusercontent.com/…/appcast.xml + GitHub Releases assets); no secrets in-repo (EdDSA private key in login keychain; docs/reverse purged); source of truth for pull/push) |
 | **Live surfaces** | none yet (planned: signed/notarized macOS app; self-updates via Sparkle appcast; no owner-operated server required for v1) |
 | **Phase** | prototype (code build starting; analysis phase complete) |
-| **Owner intent** | hybrid macOS app updater combining MacUpdater's execution engine (scan, one-click install, backups, privileged install path, scheduler) with Updatest's serverless source strategy (public cask index, app's own Sparkle appcast, GitHub/Electron, App Store lookup). For the owner AND public release. |
+| **Owner intent** | standalone macOS app updater: scan, one-click verified install, backups, privileged install path, scheduler, and serverless sources (public cask index, app's own Sparkle appcast, GitHub/Electron, App Store lookup). For the owner AND public release. |
 
 ---
 
@@ -25,7 +25,7 @@ You are working in the **Appver** project. This file is the canonical continuity
 
 1. **Project name is `Appver`.** Bundle ID `io.appver.Appver` (adjustable only before first signed release). Renamed 2026-12-26 by owner directive; the previous name is retired across repo, targets, scripts, docs, CI, tests, bundle, env vars, and app-support paths.
 2. **Scope BOTH:** app updates *other* installed apps AND self-updates via Sparkle. Locked 2026-10-26.
-3. **Architecture HYBRID:** MacUpdater execution engine + Updatest source strategy, one app. Locked 2026-10-26.
+3. **Architecture:** standalone macOS app updater: verified install engine + serverless source strategy, one app. Locked 2026-10-26; identity amended 2026-12-26 to standalone Appver positioning.
 4. **Mac App Store apps BOTH modes:** inform-only display AND a force-update path including MAS→vendor-download replacement. Locked 2026-10-26.
 5. **Audience BOTH:** private use and public release → build code-signable/notarizable from day one; zero hard dependency on an owner-operated server; public data sources first. Locked 2026-10-26.
 6. **Security floor:** HTTPS-only downloads; SHA-256 (or EdDSA-signed artifact) verification before replace; EdDSA (`SUPublicEDKey`) for our own updates; root operations only via SMAppService-style daemon (never `AuthorizationExecuteWithPrivileges`). Locked 2026-10-26. **Auth-touching code gets a threat-model review before implementation (CLAUDE.md §7).**
@@ -36,7 +36,7 @@ You are working in the **Appver** project. This file is the canonical continuity
 11. **Manual-over-builtin (gap sprint):** a per-app manual pin (`manual_sources.json`, github repo or cask token) is an owner attestation — the engine consults ONLY the pinned source for that app; built-ins are never queried for it and a pin's throw is recorded verbatim with NO silent builtin fallback. The pin's claim still passes the standard strictly-greater gate at resolve time, so a pin never manufactures an update the installed version refutes. Locked 2026-10-27.
 12. **Electron claims stance:** Electron-derived claims (app-update.yml / asar / latest-mac.yml) are least-trusted (`.unknown`): consulted only when NO cask/sparkle/mas/github candidate exists for the app AND only when strictly newer than the installed version (equal/older — e.g. vendor republish, "0.0.0" probes — never surfaces). Installs from them stay out of scope (SHA-512-only upstreams): info + manual staging only. Locked 2026-10-27.
 
-14. **Auto-apply consent boundary (AMENDED 2026-10-28, owner hybrid decision):** the app's DEFAULT remains click-driven — nothing auto-applies unless the owner opts in. Opt-in per-app auto-apply is now authorized with MacUpdater's safety gates, for USER-SPACE updates only (zip/dmg via the existing verified install chain): a global master switch (default OFF) AND per-app opt-in (default OFF) must both be on; PKG/privileged paths are NEVER auto-applied (staged owner commands only, unchanged); every auto-apply produces full verbatim receipts; all of MacUpdater's exclusion gates apply (battery, offline, running-app quit flow — reused unchanged). This amends the earlier "never auto-applies" boundary; the older docs phrase it as the pre-amendment rule.
+14. **Auto-apply consent boundary (AMENDED 2026-10-28, owner decision):** the app's DEFAULT remains click-driven — nothing auto-applies unless the owner opts in. Opt-in per-app auto-apply is now authorized with the app's safety gates, for USER-SPACE updates only (zip/dmg via the existing verified install chain): a global master switch (default OFF) AND per-app opt-in (default OFF) must both be on; PKG/privileged paths are NEVER auto-applied (staged owner commands only, unchanged); every auto-apply produces full verbatim receipts; all exclusion gates apply (battery, offline, running-app quit flow — reused unchanged). This amends the earlier "never auto-applies" boundary; the older docs phrase it as the pre-amendment rule.
 13. **FS events = inventory re-scan only:** an FSEvent on a scan root may refresh the installed-apps list; it NEVER triggers source checks, notifications, schedule mutation, or installs. The scheduled engine stream remains the ONLY automatic check path. Locked 2026-10-27.
 
 Add locks as they are decided. Remove a lock only when the owner supersedes it in writing here and in `docs/archive/AGENT_LOG.md`.
@@ -65,7 +65,7 @@ User → Appver.app (menu-bar app + window, LSUIElement)
      → Self-update (Sparkle 2 appcast + EdDSA signing in release pipeline)
 ```
 
-- Product class: macOS maintenance/update manager. Reference products: MacUpdater 3, Updatest 3.
+- Product class: macOS maintenance/update manager.
 - Honest boundary: shows truthful newest-version data from live public sources; no fake "success"; apps we cannot verify are labeled unknown, never guessed.
 - Deep architecture + field evidence: `docs/MACUPDATER-BREAKDOWN.md`.
 

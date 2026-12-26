@@ -465,7 +465,7 @@ extension AppDetailContent {
         case .sparkle: return "The app's own Sparkle update feed."
         case .mas: return "Mac App Store lookup."
         case .github: return "GitHub Releases."
-        case .community: return "Optional serverless community version feed. Off by default; no proprietary Updatest Network data is used."
+        case .community: return "Optional serverless community version feed. Off by default; no proprietary network data is used."
         case .unknown: return "Electron's built-in updater feed is least-trusted and only consulted when no other source answers."
         }
     }
