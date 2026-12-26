@@ -6,7 +6,7 @@ strategy (public Homebrew cask index, each app's own Sparkle appcast, Mac App St
 GitHub releases, vendor release APIs, Electron metadata). It also updates itself via
 Sparkle 2 (EdDSA-signed).
 
-**Status:** built and in owner live-testing. Latest release: **v0.1.0** (2026-10-27,
+**Status:** built and in owner live-testing. Latest release: **v0.3.0** (2026-12-26,
 ad-hoc signed, NOT notarized — Gatekeeper warns on first launch). Swift 6.4 / SwiftPM,
 macOS 15.0+. Ground truth for decisions, gate and open items: [`AGENTS.md`](AGENTS.md);
 how-to-work protocol: [`CLAUDE.md`](CLAUDE.md).
