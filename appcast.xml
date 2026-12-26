@@ -2,6 +2,15 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
     <channel>
         <item>
+            <title>Version 0.3.1</title>
+            <pubDate>Sat, 26 Dec 2026 04:11:51 +0100</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.3.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/abyssbugg/Appver/releases/download/v0.3.1/Appver-0.3.1.zip" length="5602602" type="application/octet-stream" sparkle:edSignature="rbBW5CMi0nLk+Y1lum2YJ4f4tFxXGiTRMbYOrLlMcUo38w+ncFzpsTpQcQfqsAbcTx/UUbW598QMJQ8kRshUBQ=="/>
+        </item>
+        <item>
             <title>Version 0.3.0</title>
             <pubDate>Fri, 25 Dec 2026 20:35:47 -0600</pubDate>
             <sparkle:version>3</sparkle:version>
